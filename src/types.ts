@@ -185,6 +185,8 @@ export interface IslandSettings {
   lockScreenEnabled?: boolean;
   lockScreenShowClock?: boolean;
   lockScreenShowMedia?: boolean;
+  musicScreenAutoOpen?: boolean;
+  musicScreenMode?: 'lyrics' | 'cover' | 'kinetic';
   timeFormat: 'auto' | '24h' | '12h';
   openDelayMs: number;
   closeDelayMs: number;
@@ -422,6 +424,8 @@ declare global {
       getSettings: () => Promise<IslandSettings>;
       saveSettings: (settings: Partial<IslandSettings>) => Promise<IslandSettings>;
       openSettings?: () => void;
+      openMusicScreen?: () => void;
+      closeMusicScreen?: () => void;
       openOnboarding?: () => void;
       closeOnboarding?: () => void;
       onSettingsUpdated?: (cb: (settings: IslandSettings) => void) => () => void;

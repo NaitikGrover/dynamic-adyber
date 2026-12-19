@@ -1529,18 +1529,65 @@ export default function SettingsPage() {
 
           {section === 'music-screen' && (
             <div key="music-screen" className="settings-section settings-section-plain">
-              <div className="settings-plain-head">
-                <h1 className="settings-h1">Music Screen</h1>
-                <p className="settings-head-sub">Full-screen ambient media experience with Dynamic Adyber</p>
+              <div className="settings-plain-head wp-head-bar">
+                <div>
+                  <h1 className="settings-h1">Music Screen</h1>
+                  <p className="settings-head-sub">Full-screen ambient now-playing canvas with synced lyrics &amp; cover focus</p>
+                </div>
+                <button
+                  type="button"
+                  className="settings-pill-btn wp-upload-btn"
+                  onClick={() => window.islandAPI?.openMusicScreen?.()}
+                >
+                  Open Music Screen
+                </button>
               </div>
 
-              <div className="settings-coming-soon-card">
-                <span className="settings-coming-soon-badge">Coming Soon</span>
-                <div className="settings-coming-soon-title">Dynamic Adyber Music Screen</div>
-                <div className="settings-coming-soon-sub">
-                  An immersive full-screen now-playing canvas with synced lyrics, reactive album-art backdrops, and clean playback controls.
+              <SettingsDropdown title="Music Screen Options" subtitle="Launch mode & automatic trigger behavior" defaultOpen>
+                <div className="settings-row">
+                  <div>
+                    <div className="settings-label">Auto-open when music starts</div>
+                    <div className="settings-sub">Fade into Music Screen and hide the notch when playback begins</div>
+                  </div>
+                  <button
+                    type="button"
+                    className={`settings-switch ${settings.musicScreenAutoOpen ? 'on' : ''}`}
+                    onClick={() => void patch({ musicScreenAutoOpen: !settings.musicScreenAutoOpen })}
+                  >
+                    <span />
+                  </button>
                 </div>
-              </div>
+
+                <div className="settings-row">
+                  <div>
+                    <div className="settings-label">Default mode</div>
+                    <div className="settings-sub">Switch anytime from the top-left buttons (or keys 1 / 2)</div>
+                  </div>
+                  <div className="settings-seg">
+                    <button
+                      type="button"
+                      className={(settings.musicScreenMode || 'lyrics') === 'lyrics' ? 'active' : ''}
+                      onClick={() => void patch({ musicScreenMode: 'lyrics' })}
+                    >
+                      Lyrics
+                    </button>
+                    <button
+                      type="button"
+                      className={settings.musicScreenMode === 'cover' ? 'active' : ''}
+                      onClick={() => void patch({ musicScreenMode: 'cover' })}
+                    >
+                      Cover
+                    </button>
+                    <button
+                      type="button"
+                      className={settings.musicScreenMode === 'kinetic' ? 'active' : ''}
+                      onClick={() => void patch({ musicScreenMode: 'kinetic' })}
+                    >
+                      Kinetic
+                    </button>
+                  </div>
+                </div>
+              </SettingsDropdown>
             </div>
           )}
 

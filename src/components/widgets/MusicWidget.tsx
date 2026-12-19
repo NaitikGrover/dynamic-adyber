@@ -104,7 +104,7 @@ export function MusicWidget({ size, previewMode }: WidgetComponentProps) {
             <button
               type="button"
               className="dw-player-skip"
-              onClick={() => send('prev')}
+              onClick={() => send('media:prev')}
               aria-label="Previous track"
             >
               <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
@@ -116,7 +116,7 @@ export function MusicWidget({ size, previewMode }: WidgetComponentProps) {
             <button
               type="button"
               className="dw-player-toggle"
-              onClick={() => send('toggle')}
+              onClick={() => send('media:toggle')}
               aria-label={isPlaying ? 'Pause' : 'Play'}
             >
               {isPlaying ? (
@@ -134,7 +134,7 @@ export function MusicWidget({ size, previewMode }: WidgetComponentProps) {
             <button
               type="button"
               className="dw-player-skip"
-              onClick={() => send('next')}
+              onClick={() => send('media:next')}
               aria-label="Next track"
             >
               <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">

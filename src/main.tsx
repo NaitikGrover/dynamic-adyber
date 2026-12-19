@@ -6,6 +6,7 @@ import ImageEditor from './ImageEditor';
 import SettingsPage from './SettingsPage';
 import OnboardingPage from './OnboardingPage';
 import { WidgetWindow } from './WidgetWindow';
+import { MusicScreenWindow } from './MusicScreenWindow';
 
 const params = new URLSearchParams(window.location.search);
 const mode = params.get('mode');
@@ -14,7 +15,9 @@ const widgetId = params.get('id') ?? undefined;
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {view === 'widget' ? (
+    {view === 'music-screen' ? (
+      <MusicScreenWindow />
+    ) : view === 'widget' ? (
       <WidgetWindow widgetId={widgetId} />
     ) : mode === 'editor' ? (
       <ImageEditor />

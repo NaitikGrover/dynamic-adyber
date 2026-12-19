@@ -15,6 +15,8 @@ contextBridge.exposeInMainWorld('islandAPI', {
   saveSettings: (settings: Record<string, unknown>) =>
     ipcRenderer.invoke('island:save-settings', settings),
   openSettings: () => ipcRenderer.send('island:open-settings'),
+  openMusicScreen: () => ipcRenderer.send('island:open-music-screen'),
+  closeMusicScreen: () => ipcRenderer.send('island:close-music-screen'),
   openOnboarding: () => ipcRenderer.send('island:open-onboarding'),
   closeOnboarding: () => ipcRenderer.send('island:close-onboarding'),
   onSettingsUpdated: (cb: (settings: unknown) => void) => {

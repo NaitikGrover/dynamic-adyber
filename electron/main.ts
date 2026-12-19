@@ -111,6 +111,8 @@ export interface IslandSettings {
   lockScreenEnabled?: boolean;
   lockScreenShowClock?: boolean;
   lockScreenShowMedia?: boolean;
+  musicScreenAutoOpen?: boolean;
+  musicScreenMode?: 'lyrics' | 'cover' | 'kinetic';
   timeFormat: 'auto' | '24h' | '12h';
   openDelayMs: number;
   closeDelayMs: number;
@@ -1298,6 +1300,15 @@ function startWindowsBridge(): void {
       mainWindow.webContents.send('island:system-state', sysPayload);
     }
     broadcastToWidgets('island:system-state', sysPayload);
+    if (musicScreenWindow && !musicScreenWindow.isDestroyed()) {
+      musicScreenWindow.webContents.send('island:system-state', sysPayload);
+    }
+    const mediaObj = latestBridgeData.media as { isPlaying?: boolean } | null | undefined;
+    const isNowPlaying = Boolean(mediaObj?.isPlaying);
+    if (isNowPlaying && !wasMediaPlayingForMusicScreen && readSettings().musicScreenAutoOpen) {
+      openMusicScreen();
+    }
+    wasMediaPlayingForMusicScreen = isNowPlaying;
   }, 850);
 
   bridgeProcess.on('exit', () => {
@@ -3461,6 +3472,9 @@ app.whenReady().then(() => {
   void restoreActiveWallpaperOnBoot();
   restoreWidgetsOnBoot();
 
+  ipcMain.on('island:open-music-screen', () => openMusicScreen());
+  ipcMain.on('island:close-music-screen', () => closeMusicScreen());
+
   tray = new Tray(createAppIcon().resize({ width: 16, height: 16 }));
   tray.setToolTip('Dynamic Adyber');
   tray.setContextMenu(
@@ -3515,11 +3529,86 @@ app.whenReady().then(() => {
   });
 });
 
+let musicScreenWindow: BrowserWindow | null = null;
+let wasMediaPlayingForMusicScreen = false;
+
+function openMusicScreen(): void {
+  if (musicScreenWindow && !musicScreenWindow.isDestroyed()) {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.setOpacity(0);
+      mainWindow.hide();
+    }
+    musicScreenWindow.show();
+    musicScreenWindow.focus();
+    return;
+  }
+  const primary = screen.getPrimaryDisplay();
+  const { x, y, width, height } = primary.bounds;
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.setOpacity(0);
+    mainWindow.hide();
+  }
+  musicScreenWindow = new BrowserWindow({
+    x,
+    y,
+    width,
+    height,
+    frame: false,
+    thickFrame: false,
+    resizable: false,
+    movable: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    hasShadow: false,
+    backgroundColor: '#07070c',
+    title: 'Dynamic Adyber — Music Screen',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  musicScreenWindow.setBounds({ x, y, width, height });
+  musicScreenWindow.setAlwaysOnTop(true, 'screen-saver', 2);
+  const devUrl =
+    process.env.VITE_DEV_SERVER_URL ||
+    (process.argv.includes('--dev') ? 'http://127.0.0.1:5173' : undefined);
+  if (devUrl) {
+    const sep = devUrl.includes('?') ? '&' : '?';
+    void musicScreenWindow.loadURL(`${devUrl}${sep}view=music-screen`);
+  } else {
+    void musicScreenWindow.loadFile(path.resolve(__dirname, '..', 'dist', 'index.html'), {
+      query: { view: 'music-screen' },
+    });
+  }
+  musicScreenWindow.on('closed', () => {
+    musicScreenWindow = null;
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.setOpacity(1);
+      mainWindow.showInactive();
+      mainWindow.setAlwaysOnTop(true, 'screen-saver', 1);
+    }
+  });
+}
+
+function closeMusicScreen(): void {
+  if (musicScreenWindow && !musicScreenWindow.isDestroyed()) {
+    musicScreenWindow.close();
+  }
+  musicScreenWindow = null;
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.setOpacity(1);
+    mainWindow.showInactive();
+    mainWindow.setAlwaysOnTop(true, 'screen-saver', 1);
+  }
+}
+
 app.on('before-quit', () => {
   globalShortcut.unregisterAll();
   bridgeProcess?.kill();
   closeVideoWallpaperWindow();
   closeAllWidgetWindows();
+  closeMusicScreen();
   if (tray && !tray.isDestroyed()) {
     tray.destroy();
   }

@@ -647,30 +647,20 @@ function spawnWidgetWindow(cfg: DesktopWidgetConfig): BrowserWindow {
 
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false });
 
-  // Intercept native Windows system menu (Restore/Move/Size/Minimize/Maximize/Close)
-  // triggered by right-clicking on `-webkit-app-region: drag` surfaces.
+  // Safely trigger our custom context menu on right-click of `-webkit-app-region: drag` areas
+  // without touching `setEnabled` or hooking `WM_INITMENU` (which can crash Electron on Windows).
   if (process.platform === 'win32') {
-    const WM_INITMENU = 0x0116;
     const WM_NCRBUTTONUP = 0x00a5;
     let lastMenuAt = 0;
-    const triggerCustomMenu = () => {
+    win.hookWindowMessage(WM_NCRBUTTONUP, () => {
       const now = Date.now();
-      if (now - lastMenuAt < 180) return;
+      if (now - lastMenuAt < 250) return;
       lastMenuAt = now;
-      if (win.isDestroyed()) return;
-      win.setEnabled(false);
-      setTimeout(() => {
+      setImmediate(() => {
         if (!win.isDestroyed()) {
-          win.setEnabled(true);
           showWidgetContextMenu(cfg.id);
         }
-      }, 20);
-    };
-    win.hookWindowMessage(WM_INITMENU, () => {
-      triggerCustomMenu();
-    });
-    win.hookWindowMessage(WM_NCRBUTTONUP, () => {
-      triggerCustomMenu();
+      });
     });
   }
 
@@ -956,9 +946,12 @@ export function showWidgetContextMenu(id: DesktopWidgetId): void {
     );
   }
 
-  const menu = Menu.buildFromTemplate(template);
-
-  menu.popup({ window: win });
+  try {
+    const menu = Menu.buildFromTemplate(template);
+    menu.popup({ window: win });
+  } catch (err) {
+    console.warn('[Widgets] context menu error:', err);
+  }
 }
 
 export function toggleDesktopWidget(id: DesktopWidgetId, enabled: boolean): DesktopWidgetConfig[] {

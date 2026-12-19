@@ -1,0 +1,719 @@
+/* Music Screen — Fullscreen Ambient Experience (Mode 1: Lyrics, Mode 2: Cover Focus) */
+.ms-root {
+  --ms-cover-size: clamp(232px, 23vw, 310px);
+  --ms-lyrics-w: clamp(320px, 34vw, 460px);
+  --ms-gap: 56px;
+
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: #07070c;
+  color: #ffffff;
+  font-family: 'Segoe UI Variable Display', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  animation: msFadeIn 0.35s ease forwards;
+  user-select: none;
+}
+
+.ms-root.is-closing {
+  animation: msFadeOut 0.26s ease forwards;
+}
+
+@keyframes msFadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes msFadeOut {
+  from { opacity: 1; }
+  to   { opacity: 0; }
+}
+
+.ms-bg-img {
+  position: fixed;
+  top: -4%;
+  left: -4%;
+  width: 108vw;
+  height: 108vh;
+  object-fit: cover;
+  pointer-events: none;
+  transition: filter 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Lighter ambient blur in Lyrics mode */
+.ms-bg-img.is-blurred {
+  filter: blur(18px) saturate(1.28) brightness(0.74);
+}
+
+.ms-bg-img.is-vivid {
+  filter: brightness(0.72) saturate(1.12);
+}
+
+.ms-bg-fallback {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  background:
+    radial-gradient(60% 55% at 22% 28%, rgba(168, 85, 247, 0.55), transparent 65%),
+    radial-gradient(55% 55% at 78% 72%, rgba(59, 130, 246, 0.48), transparent 65%),
+    radial-gradient(45% 45% at 72% 22%, rgba(244, 63, 94, 0.38), transparent 62%),
+    #090910;
+  pointer-events: none;
+}
+
+.ms-bg-scrim {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  transition: background 0.45s ease;
+}
+
+.ms-bg-scrim.is-heavy {
+  background: radial-gradient(circle at 50% 45%, rgba(8, 8, 14, 0.18), rgba(4, 4, 10, 0.56));
+}
+
+.ms-bg-scrim.is-light {
+  background: linear-gradient(180deg, rgba(6, 6, 12, 0.34) 0%, rgba(6, 6, 12, 0.16) 52%, rgba(6, 6, 12, 0.5) 100%);
+}
+
+/* Top-left collapsible menu */
+.ms-left-controls {
+  position: fixed;
+  top: 28px;
+  left: 28px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ms-left-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  opacity: 0;
+  transform: translateY(-8px) scale(0.92);
+  transform-origin: top center;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ms-left-controls.is-open .ms-left-drawer {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+.ms-ctrl-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(14, 14, 22, 0.45);
+  backdrop-filter: blur(18px);
+  color: rgba(255, 255, 255, 0.88);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease, transform 0.14s ease, border-color 0.16s ease;
+}
+
+.ms-ctrl-btn:hover {
+  background: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+  transform: scale(1.06);
+}
+
+.ms-ctrl-btn.active {
+  background: rgba(255, 255, 255, 0.28);
+  border-color: rgba(255, 255, 255, 0.6);
+  color: #ffffff;
+}
+
+/* Top-center clock — moved down with full weekday/date/year underneath */
+.ms-clock-head {
+  position: fixed;
+  top: 72px;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.ms-clock {
+  font-size: clamp(58px, 6.2vw, 84px);
+  font-weight: 700;
+  line-height: 0.96;
+  letter-spacing: -0.04em;
+  color: rgba(255, 255, 255, 0.94);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 6px 28px rgba(0, 0, 0, 0.45);
+}
+
+.ms-date {
+  font-size: 15.5px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: rgba(255, 255, 255, 0.86);
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.5);
+}
+
+/* Stage — centered horizontally & vertically; cover slides smoothly left in lyrics mode */
+.ms-stage {
+  position: fixed;
+  top: 196px;
+  bottom: 40px;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: max(12px, calc((100vh - 196px - 40px - var(--ms-cover-size) - 94px) / 2));
+  box-sizing: border-box;
+}
+
+.ms-cover-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  flex-shrink: 0;
+  transform: translateX(0);
+  transition: transform 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Lyrics column glides open/closed alongside the cover, matched EXACTLY to cover height */
+.ms-lyrics-col {
+  position: relative;
+  width: 0;
+  height: var(--ms-cover-size);
+  margin-left: 0;
+  opacity: 0;
+  transform: translateX(28px);
+  overflow: hidden;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  mask-image: linear-gradient(180deg, transparent 0%, #000 18%, #000 82%, transparent 100%);
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 18%, #000 82%, transparent 100%);
+  transition:
+    width 0.52s cubic-bezier(0.22, 1, 0.36, 1),
+    margin-left 0.52s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.38s ease,
+    transform 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ms-lyrics-col.is-open {
+  width: var(--ms-lyrics-w);
+  margin-left: var(--ms-gap);
+  opacity: 1;
+  transform: translateX(0);
+  pointer-events: auto;
+}
+
+/* Cover frame: compact & crisp, ONLY song name & artist at top-left */
+.ms-cover-frame {
+  position: relative;
+  width: var(--ms-cover-size);
+  height: var(--ms-cover-size);
+  border-radius: 24px;
+  overflow: hidden;
+  box-shadow: 0 26px 64px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(255, 255, 255, 0.14);
+  background: #12121a;
+}
+
+.ms-cover-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ms-cover-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(145deg, rgba(139, 92, 246, 0.55), rgba(59, 130, 246, 0.45));
+}
+
+.ms-cover-top-meta {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: 16px 18px 40px;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.72) 0%, rgba(0, 0, 0, 0.24) 58%, rgba(0, 0, 0, 0) 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  pointer-events: none;
+}
+
+.ms-cover-title {
+  font-size: 16.5px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+}
+
+.ms-cover-artist {
+  font-size: 12px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.8);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.45);
+}
+
+/* Bare floating timeline & controls below cover */
+.ms-bare-controls {
+  width: var(--ms-cover-size);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 0 2px;
+  box-sizing: border-box;
+}
+
+.ms-player-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ms-player-track-wrap {
+  position: relative;
+  width: 100%;
+  height: 16px;
+  display: flex;
+  align-items: center;
+}
+
+.ms-player-track {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.28);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.ms-player-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #ffffff;
+  transition: width 0.25s linear;
+}
+
+.ms-player-thumb {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  transform: translate(-50%, -50%) scale(0);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.14s ease, opacity 0.14s ease;
+}
+
+.ms-player-track-wrap:hover .ms-player-thumb,
+.ms-player-track-wrap:focus-within .ms-player-thumb {
+  transform: translate(-50%, -50%) scale(1);
+  opacity: 1;
+}
+
+.ms-lyrics-toolbar {
+  position: absolute;
+  top: 4px;
+  right: 2px;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ms-offset-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(14, 14, 22, 0.48);
+  backdrop-filter: blur(12px);
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 13px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.ms-offset-btn:hover {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+.ms-lyrics-sync-btn {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(14, 14, 22, 0.48);
+  backdrop-filter: blur(12px);
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.ms-lyrics-sync-btn:hover {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+.ms-player-seek {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  margin: 0;
+}
+
+.ms-player-times {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10.5px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.78);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+}
+
+.ms-player-buttons {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+}
+
+.ms-pb-btn {
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.92);
+  cursor: pointer;
+  padding: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.5));
+  transition: transform 0.14s ease, color 0.14s ease;
+}
+
+.ms-pb-btn:hover {
+  color: #ffffff;
+  transform: scale(1.12);
+}
+
+.ms-pb-play {
+  background: transparent;
+  border: none;
+}
+
+/* Lyrics scrolling strictly inside cover height */
+.ms-lyrics-scroll {
+  width: 100%;
+  height: 100%;
+  overflow-y: auto;
+  padding: 36% 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  scrollbar-width: none;
+  box-sizing: border-box;
+}
+
+.ms-lyrics-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.ms-lyric-line {
+  font-size: clamp(19px, 1.8vw, 25px);
+  font-weight: 600;
+  line-height: 1.28;
+  letter-spacing: -0.02em;
+  color: rgba(255, 255, 255, 0.36);
+  transition: color 0.28s ease, transform 0.28s ease;
+  transform-origin: left center;
+}
+
+.ms-lyric-line.near {
+  color: rgba(255, 255, 255, 0.66);
+}
+
+.ms-lyric-line.active {
+  color: #ffffff;
+  font-weight: 700;
+  transform: scale(1.03);
+  text-shadow: 0 3px 18px rgba(0, 0, 0, 0.42);
+}
+
+.ms-lyrics-empty {
+  width: 100%;
+  font-size: 16px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.64);
+}
+
+/* --------------------------------------------------------------------------
+   Mode 3: Kinetic Word-by-Word 3D Depth Stage (Inspired by reference reel)
+   -------------------------------------------------------------------------- */
+.ms-bg-img.is-kinetic-bg {
+  filter: blur(26px) saturate(1.42) brightness(0.64);
+}
+
+/* Animated white flame streak tracing top-left → top-right → bottom-right → bottom-left → top-left */
+.ms-kinetic-flame-svg {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 6;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.ms-flame-aura {
+  stroke: rgba(255, 255, 255, 0.34);
+  stroke-width: 5.5;
+  stroke-linecap: round;
+  stroke-dasharray: 28 72;
+  filter: blur(12px);
+  animation: msFlameTrace 4.8s linear infinite;
+}
+
+.ms-flame-glow {
+  stroke: rgba(255, 255, 255, 0.72);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-dasharray: 22 78;
+  filter: blur(3.5px);
+  animation: msFlameTrace 4.8s linear infinite;
+}
+
+.ms-flame-core {
+  stroke: rgba(255, 255, 255, 0.96);
+  stroke-width: 0.55;
+  stroke-linecap: round;
+  stroke-dasharray: 15 85;
+  filter: drop-shadow(0 0 8px rgba(255, 255, 255, 0.95));
+  animation: msFlameTrace 4.8s linear infinite;
+}
+
+@keyframes msFlameTrace {
+  0%   { stroke-dashoffset: 0; }
+  100% { stroke-dashoffset: -100; }
+}
+
+/* Subtle outward depth star/warp streaks */
+.ms-kinetic-stars {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ms-kinetic-star {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+}
+
+.ms-kinetic-star i {
+  position: absolute;
+  top: 0;
+  left: 120px;
+  height: 1.5px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.72));
+  opacity: 0;
+  animation: msStarFly linear infinite;
+}
+
+@keyframes msStarFly {
+  0% {
+    opacity: 0;
+    transform: translateX(0) scaleX(0.4);
+  }
+  18% {
+    opacity: 0.75;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(62vw) scaleX(1.3);
+  }
+}
+
+.ms-kinetic-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  perspective: 900px;
+  overflow: hidden;
+}
+
+.ms-kinetic-field {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform-style: preserve-3d;
+}
+
+/* 3-word conveyor: next (tiny below clock) -> current (100% sharp center) -> prev (50% blur below) -> exit (40% fade out) */
+.ms-kword {
+  position: absolute;
+  left: 50%;
+  font-size: clamp(68px, 8.8vw, 136px);
+  font-style: normal;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 0.95;
+  color: #ffffff;
+  white-space: nowrap;
+  text-shadow:
+    0 2px 0 rgba(0, 0, 0, 0.2),
+    0 12px 32px rgba(0, 0, 0, 0.45);
+  will-change: transform, top, opacity, filter;
+  transition:
+    top 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.28s ease,
+    filter 0.28s ease;
+}
+
+/* Upcoming word: starts very small (~18%) below the clock, lower opacity & blurred */
+.ms-kword.role-next {
+  top: 39%;
+  z-index: 8;
+  opacity: 0.42;
+  filter: blur(2.6px);
+  transform: translate(calc(-50% + var(--kx, 0vw) * 0.5), -50%) scale(0.18);
+}
+
+/* Current voiceover word (ONLY ONE): center, 100% size, pure white, razor-sharp */
+.ms-kword.role-current {
+  top: 56%;
+  z-index: 10;
+  opacity: 1;
+  filter: blur(0px);
+  transform: translate(calc(-50% + var(--kx, 0vw)), -50%) scale(1);
+}
+
+/* Previous word: moves BELOW the active word, 50% size, lower opacity & blurred */
+.ms-kword.role-prev {
+  top: 72%;
+  z-index: 9;
+  opacity: 0.48;
+  filter: blur(4px);
+  transform: translate(calc(-50% + var(--kx, 0vw) * 0.85), -50%) scale(0.5);
+}
+
+/* Exiting word: continues down at 40% size and disappears */
+.ms-kword.role-exit {
+  top: 84%;
+  z-index: 7;
+  opacity: 0;
+  filter: blur(7px);
+  transform: translate(calc(-50% + var(--kx, 0vw) * 0.7), -50%) scale(0.4);
+  pointer-events: none;
+}
+
+.ms-kinetic-empty {
+  font-size: 22px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.58);
+  letter-spacing: -0.02em;
+}
+
+.ms-kinetic-mini-art {
+  position: fixed;
+  right: 28px;
+  bottom: 28px;
+  z-index: 25;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  background: rgba(16, 16, 24, 0.6);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+  transition: transform 0.16s ease;
+}
+
+.ms-kinetic-mini-art:hover {
+  transform: scale(1.08);
+}
+
+.ms-kinetic-mini-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ms-kinetic-mini-dot {
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  margin: auto;
+  background: #ffffff;
+}
