@@ -1,10 +1,51 @@
-import { app, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, screen, shell, Tray } from 'electron';
+import { app, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, protocol, screen, shell, Tray } from 'electron';
 import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { pathToFileURL } from 'url';
 import * as zlib from 'zlib';
 import jsQR from 'jsqr';
+import {
+  applyWallpaper,
+  closeVideoWallpaperWindow,
+  deleteWallpaper,
+  downloadWallpaper,
+  getWallpaperState,
+  pickCustomWallpaper,
+  restoreActiveWallpaperOnBoot,
+  searchWallpapers,
+  type WallpaperItem,
+} from './wallpapers';
+import {
+  autoArrangeAllWidgets,
+  broadcastToWidgets,
+  closeAllWidgetWindows,
+  fetchStockQuotes,
+  fetchWeather,
+  getScreenTimeStats,
+  getWidgetConfigs,
+  getWidgetsState,
+  recordActiveAppTick,
+  restoreWidgetsOnBoot,
+  saveWidgetConfig,
+  setWidgetSelectMode,
+  setWidgetSize,
+  setWidgetsChangeListener,
+  showWidgetContextMenu,
+  toggleAllDesktopWidgets,
+  toggleDesktopWidget,
+  type DesktopWidgetConfig,
+  type DesktopWidgetId,
+  type DesktopWidgetSize,
+} from './widgets';
+
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'adyber-media',
+    privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true },
+  },
+]);
 
 export interface IslandTheme {
   id: string;
@@ -33,7 +74,17 @@ export interface IslandTheme {
 export interface IslandSettings {
   activeThemeId: string;
   triggerMode: 'hover' | 'click';
-  character: 'eyes' | 'legs' | 'cat' | 'robot' | 'ghost' | 'spark' | 'none';
+  character: 'none' | 'eyes' | 'legs' | 'tail' | 'claude' | 'grok-cloud' | 'grok-blob' | 'grok-shadow' | 'grok-hex' | 'grok-pill' | 'custom' | 'grokbot' | 'orb' | 'cat' | 'robot' | 'ghost' | 'spark';
+  customAvatar?: {
+    sameForAll: boolean;
+    images: {
+      normal?: string;
+      happy?: string;
+      sleepy?: string;
+      sad?: string;
+      angry?: string;
+    };
+  };
   characterSize: 'small' | 'usual' | 'large';
   eyesFollowCursor?: boolean;
   musicBuddy: 'bars' | 'bounce' | 'pulse';
@@ -53,6 +104,13 @@ export interface IslandSettings {
   openIslandSize: 'compact' | 'default' | 'large';
   foldedTransparency: number;
   openTransparency: number;
+  glassBlur?: number;
+  cornerRadius?: number;
+  ambientMediaGlow?: boolean;
+  wallpaperPreset?: string;
+  lockScreenEnabled?: boolean;
+  lockScreenShowClock?: boolean;
+  lockScreenShowMedia?: boolean;
   timeFormat: 'auto' | '24h' | '12h';
   openDelayMs: number;
   closeDelayMs: number;
@@ -62,6 +120,13 @@ export interface IslandSettings {
     screenshot: string;
     qrScan: string;
     mediaToggle: string;
+    nextTrack?: string;
+    prevTrack?: string;
+    volumeUp?: string;
+    volumeDown?: string;
+    volumeMute?: string;
+    toggleWidgets?: string;
+    openSettings?: string;
     screenRecord?: string;
     openCommand?: string;
     quickNote?: string;
@@ -75,6 +140,20 @@ export interface IslandSettings {
   hiddenTabs?: ('home' | 'clipboard' | 'shelf' | 'command' | 'calendar' | 'media' | 'notepad' | 'tools')[];
   showClipboard?: boolean;
   onboardingCompleted?: boolean;
+  popupPrefs?: {
+    enabled?: boolean;
+    connections?: boolean;
+    battery?: boolean;
+    notifications?: boolean;
+    downloads?: boolean;
+    volume?: boolean;
+    brightness?: boolean;
+    lockKeys?: boolean;
+    timer?: boolean;
+    privacy?: boolean;
+    suppressWinBanners?: boolean;
+    suppressWinVolumeOsd?: boolean;
+  };
 }
 
 const OVERLAY_WIDTH = 760;
@@ -450,7 +529,76 @@ let suppressNextCopiedToast = false;
 let capturedScreenImage: Electron.NativeImage | null = null;
 let capturedScreenScale = 1;
 let softwareBrightnessPct = 100;
+let currentVolumePct = 50;
+let currentVolumeMuted = false;
+let currentBatteryState: { hasBattery: boolean; pct: number; charging: boolean } = {
+  hasBattery: false,
+  pct: 0,
+  charging: false,
+};
+let currentBtDevices: { name: string; batteryPct: number | null }[] = [];
 let bridgeProcess: ChildProcessWithoutNullStreams | null = null;
+let openSettingsWindowFn: (() => void) | null = null;
+
+function isPopupAllowed(kind: string): boolean {
+  const prefs = readSettings().popupPrefs;
+  if (!prefs) return true;
+  if (prefs.enabled === false) return false;
+  switch (kind) {
+    case 'volume':
+      return prefs.volume !== false;
+    case 'brightness':
+      return prefs.brightness !== false;
+    case 'bluetooth':
+    case 'wifi':
+    case 'usb':
+      return prefs.connections !== false;
+    case 'charger':
+    case 'battery-low':
+    case 'bt-battery-low':
+      return prefs.battery !== false;
+    case 'notification':
+      return prefs.notifications !== false;
+    case 'download':
+      return prefs.downloads !== false;
+    case 'lock-key':
+      return prefs.lockKeys !== false;
+    case 'privacy':
+      return prefs.privacy !== false;
+    case 'timer-done':
+      return prefs.timer !== false;
+    default:
+      return true;
+  }
+}
+
+function setSystemVolumeLevel(pct: number): number {
+  const clamped = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
+  currentVolumePct = clamped;
+  if (bridgeProcess && !bridgeProcess.killed && bridgeProcess.stdin.writable) {
+    bridgeProcess.stdin.write(`volume:set:${clamped}\n`);
+  }
+  return clamped;
+}
+
+function toggleSystemMuteState(): Promise<boolean> {
+  currentVolumeMuted = !currentVolumeMuted;
+  return new Promise((resolve) => {
+    execFile(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-ExecutionPolicy',
+        'Bypass',
+        '-Command',
+        '(New-Object -ComObject WScript.Shell).SendKeys([char]173)',
+      ],
+      { windowsHide: true, timeout: 3000 },
+      () => resolve(currentVolumeMuted)
+    );
+  });
+}
 let bridgeReqSeq = 0;
 const pendingIconRequests = new Map<string, (dataUrl: string | null) => void>();
 const pendingAppsRequests = new Map<
@@ -626,7 +774,7 @@ function applySoftwareBrightness(pct: number): void {
   if (!dimmerWindow.isVisible()) {
     dimmerWindow.showInactive();
   }
-  // Keep Adyber Island above the dimmer overlay
+  // Keep Dynamic Adyber above the dimmer overlay
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.setAlwaysOnTop(true, 'screen-saver', 1);
     mainWindow.moveTop();
@@ -676,6 +824,9 @@ function startWindowsBridge(): void {
     activeProcess: string;
     isFullscreen: boolean;
     battery: { hasBattery: boolean; pct: number; charging: boolean };
+    btDevices?: { name: string; batteryPct?: number | null }[];
+    usbDevices?: string[];
+    privacy?: { micActive: boolean; micApp: string; camActive: boolean; camApp: string };
     media: unknown;
   } = {
     gpuPct: 0,
@@ -691,9 +842,44 @@ function startWindowsBridge(): void {
     hotspotEnabled: false,
     activeProcess: '',
     isFullscreen: false,
-    battery: { hasBattery: false, pct: 100, charging: true },
+    battery: { hasBattery: false, pct: 0, charging: false },
+    btDevices: [],
+    usbDevices: [],
+    privacy: { micActive: false, micApp: '', camActive: false, camApp: '' },
     media: null,
   };
+
+  const emitPopup = (popup: {
+    kind: string;
+    title: string;
+    subtitle?: string;
+    valuePct?: number;
+    muted?: boolean;
+    active?: boolean;
+    accent?: string;
+    iconDataUrl?: string;
+    filePath?: string;
+    durationMs?: number;
+  }) => {
+    if (!isPopupAllowed(popup.kind)) return;
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    mainWindow.webContents.send('island:popup', {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      ...popup,
+    });
+  };
+
+  let baselineReady = false;
+  let prevWifiSsid = '';
+  let prevCharging: boolean | null = null;
+  let lowBatAlerted20 = false;
+  let lowBatAlerted10 = false;
+  let prevBright = -1;
+  let prevBtNames = new Set<string>();
+  const lowBtAlerted = new Set<string>();
+  let prevUsbNames = new Set<string>();
+  let prevMicActive = false;
+  let prevCamActive = false;
 
   let latestWeather: { tempC: number; code: number } | null = null;
   const refreshWeather = async () => {
@@ -748,6 +934,16 @@ function startWindowsBridge(): void {
     { windowsHide: true }
   );
 
+  const bootSettings = readSettings();
+  bridgeProcess.stdin.write(
+    bootSettings.popupPrefs?.suppressWinBanners !== false ? 'notif:suppress:on\n' : 'notif:suppress:off\n'
+  );
+  bridgeProcess.stdin.write(
+    bootSettings.popupPrefs?.suppressWinVolumeOsd !== false
+      ? 'volume:suppress:on\n'
+      : 'volume:suppress:off\n'
+  );
+
   let buffer = '';
   bridgeProcess.stdout.on('data', (chunk: Buffer) => {
     buffer += chunk.toString('utf8');
@@ -787,6 +983,35 @@ function startWindowsBridge(): void {
                   .filter((x: { name: string; path: string }) => x.name && x.path),
               });
             }
+          } else if (parsed && parsed.event === 'volume') {
+            currentVolumePct = Number(parsed.pct ?? currentVolumePct);
+            currentVolumeMuted = Boolean(parsed.muted);
+            emitPopup({
+              kind: 'volume',
+              title: parsed.muted ? 'Muted' : 'Volume',
+              valuePct: Number(parsed.pct ?? 0),
+              muted: Boolean(parsed.muted),
+              accent: parsed.muted ? 'red' : 'blue',
+              durationMs: 1700,
+            });
+          } else if (parsed && parsed.event === 'lock-key') {
+            emitPopup({
+              kind: 'lock-key',
+              title: String(parsed.key || 'Caps Lock'),
+              subtitle: parsed.on ? 'On' : 'Off',
+              active: Boolean(parsed.on),
+              accent: parsed.on ? 'blue' : 'neutral',
+              durationMs: 1300,
+            });
+          } else if (parsed && parsed.event === 'os-notification') {
+            emitPopup({
+              kind: 'notification',
+              title: String(parsed.title || parsed.app || 'Notification'),
+              subtitle: [parsed.app, parsed.body].filter(Boolean).join(' · '),
+              iconDataUrl: parsed.iconDataUrl ? String(parsed.iconDataUrl) : undefined,
+              accent: 'purple',
+              durationMs: 4200,
+            });
           } else if (parsed && parsed.hotkey === 'command') {
             if (mainWindow && !mainWindow.isDestroyed()) {
               mainWindow.setOpacity(1);
@@ -811,6 +1036,215 @@ function startWindowsBridge(): void {
             }
           } else {
             latestBridgeData = parsed;
+            const curWifi = String(parsed.wifiSsid ?? '');
+            const curBat = parsed.battery as { hasBattery?: boolean; pct?: number; charging?: boolean } | undefined;
+            const hasRealBattery = Boolean(curBat?.hasBattery);
+            currentBatteryState = {
+              hasBattery: hasRealBattery,
+              pct: hasRealBattery ? Math.max(0, Math.min(100, Number(curBat?.pct ?? 0))) : 0,
+              charging: hasRealBattery ? Boolean(curBat?.charging) : false,
+            };
+            if (typeof parsed.volumePct === 'number') {
+              currentVolumePct = Math.max(0, Math.min(100, Math.round(parsed.volumePct)));
+            }
+            const curBright = typeof parsed.brightnessPct === 'number' ? parsed.brightnessPct : -1;
+            const curBtList = Array.isArray(parsed.btDevices)
+              ? (parsed.btDevices as { name: string; batteryPct?: number | null }[])
+              : [];
+            currentBtDevices = curBtList.map((d) => ({
+              name: String(d.name || ''),
+              batteryPct: typeof d.batteryPct === 'number' ? d.batteryPct : null,
+            })).filter((d) => d.name.length > 0);
+            const curUsbList = Array.isArray(parsed.usbDevices)
+              ? (parsed.usbDevices as string[])
+              : [];
+            const curPrivacy = parsed.privacy as
+              | { micActive?: boolean; micApp?: string; camActive?: boolean; camApp?: string }
+              | undefined;
+
+            if (!baselineReady) {
+              baselineReady = true;
+              prevWifiSsid = curWifi;
+              prevCharging = curBat?.hasBattery ? Boolean(curBat.charging) : null;
+              prevBright = curBright;
+              prevBtNames = new Set(curBtList.map((d) => d.name));
+              prevUsbNames = new Set(curUsbList);
+              prevMicActive = Boolean(curPrivacy?.micActive);
+              prevCamActive = Boolean(curPrivacy?.camActive);
+            } else {
+              if (curWifi !== prevWifiSsid) {
+                if (curWifi) {
+                  emitPopup({
+                    kind: 'wifi',
+                    title: 'Wi-Fi Connected',
+                    subtitle: curWifi,
+                    active: true,
+                    accent: 'blue',
+                    durationMs: 2600,
+                  });
+                } else if (prevWifiSsid) {
+                  emitPopup({
+                    kind: 'wifi',
+                    title: 'Wi-Fi Disconnected',
+                    subtitle: prevWifiSsid,
+                    active: false,
+                    accent: 'amber',
+                    durationMs: 2400,
+                  });
+                }
+                prevWifiSsid = curWifi;
+              }
+
+              if (curBat?.hasBattery) {
+                const chg = Boolean(curBat.charging);
+                const pct = Number(curBat.pct ?? 100);
+                if (prevCharging !== null && chg !== prevCharging) {
+                  emitPopup({
+                    kind: 'charger',
+                    title: chg ? 'Charging' : 'On Battery',
+                    subtitle: `${pct}% remaining`,
+                    valuePct: pct,
+                    active: chg,
+                    accent: chg ? 'green' : 'amber',
+                    durationMs: 2600,
+                  });
+                }
+                prevCharging = chg;
+                if (!chg) {
+                  if (pct <= 10 && !lowBatAlerted10) {
+                    lowBatAlerted10 = true;
+                    emitPopup({
+                      kind: 'battery-low',
+                      title: 'Critical Battery',
+                      subtitle: `${pct}% left — plug in charger`,
+                      valuePct: pct,
+                      accent: 'red',
+                      durationMs: 4200,
+                    });
+                  } else if (pct <= 20 && pct > 10 && !lowBatAlerted20) {
+                    lowBatAlerted20 = true;
+                    emitPopup({
+                      kind: 'battery-low',
+                      title: 'Low Battery',
+                      subtitle: `${pct}% remaining`,
+                      valuePct: pct,
+                      accent: 'amber',
+                      durationMs: 3600,
+                    });
+                  }
+                } else {
+                  lowBatAlerted20 = false;
+                  lowBatAlerted10 = false;
+                }
+              }
+
+              if (curBright >= 0 && prevBright >= 0 && curBright !== prevBright) {
+                emitPopup({
+                  kind: 'brightness',
+                  title: 'Brightness',
+                  valuePct: curBright,
+                  accent: 'amber',
+                  durationMs: 1700,
+                });
+              }
+              prevBright = curBright;
+
+              const nextBtNames = new Set(curBtList.map((d) => d.name));
+              for (const dev of curBtList) {
+                if (!prevBtNames.has(dev.name)) {
+                  const batTxt =
+                    typeof dev.batteryPct === 'number' ? ` · ${dev.batteryPct}% battery` : '';
+                  emitPopup({
+                    kind: 'bluetooth',
+                    title: 'Bluetooth Connected',
+                    subtitle: `${dev.name}${batTxt}`,
+                    valuePct: typeof dev.batteryPct === 'number' ? dev.batteryPct : undefined,
+                    active: true,
+                    accent: 'blue',
+                    durationMs: 3000,
+                  });
+                }
+                if (typeof dev.batteryPct === 'number' && dev.batteryPct <= 20) {
+                  if (!lowBtAlerted.has(dev.name)) {
+                    lowBtAlerted.add(dev.name);
+                    emitPopup({
+                      kind: 'bt-battery-low',
+                      title: `${dev.name} Low Battery`,
+                      subtitle: `${dev.batteryPct}% remaining`,
+                      valuePct: dev.batteryPct,
+                      accent: 'amber',
+                      durationMs: 3800,
+                    });
+                  }
+                } else {
+                  lowBtAlerted.delete(dev.name);
+                }
+              }
+              for (const oldName of prevBtNames) {
+                if (!nextBtNames.has(oldName)) {
+                  emitPopup({
+                    kind: 'bluetooth',
+                    title: 'Bluetooth Disconnected',
+                    subtitle: oldName,
+                    active: false,
+                    accent: 'neutral',
+                    durationMs: 2400,
+                  });
+                }
+              }
+              prevBtNames = nextBtNames;
+
+              const nextUsbNames = new Set(curUsbList);
+              for (const u of curUsbList) {
+                if (!prevUsbNames.has(u)) {
+                  emitPopup({
+                    kind: 'usb',
+                    title: 'Device Plugged In',
+                    subtitle: u,
+                    active: true,
+                    accent: 'green',
+                    durationMs: 2800,
+                  });
+                }
+              }
+              for (const oldU of prevUsbNames) {
+                if (!nextUsbNames.has(oldU)) {
+                  emitPopup({
+                    kind: 'usb',
+                    title: 'Device Unplugged',
+                    subtitle: oldU,
+                    active: false,
+                    accent: 'neutral',
+                    durationMs: 2200,
+                  });
+                }
+              }
+              prevUsbNames = nextUsbNames;
+
+              const micNow = Boolean(curPrivacy?.micActive);
+              const camNow = Boolean(curPrivacy?.camActive);
+              if (micNow && !prevMicActive) {
+                emitPopup({
+                  kind: 'privacy',
+                  title: 'Microphone Active',
+                  subtitle: curPrivacy?.micApp || 'In use by an app',
+                  active: true,
+                  accent: 'amber',
+                  durationMs: 2400,
+                });
+              } else if (camNow && !prevCamActive) {
+                emitPopup({
+                  kind: 'privacy',
+                  title: 'Camera Active',
+                  subtitle: curPrivacy?.camApp || 'In use by an app',
+                  active: true,
+                  accent: 'green',
+                  durationMs: 2400,
+                });
+              }
+              prevMicActive = micNow;
+              prevCamActive = camNow;
+            }
           }
         } catch {
           // Ignore partial/malformed lines
@@ -821,18 +1255,29 @@ function startWindowsBridge(): void {
   });
 
   const telemetryTimer = setInterval(() => {
-    if (!mainWindow || mainWindow.isDestroyed()) return;
     const totalMem = os.totalmem();
     const usedMem = totalMem - os.freemem();
     const ramPct = totalMem > 0 ? Math.round((usedMem / totalMem) * 100) : 0;
 
-    mainWindow.webContents.send('island:system-state', {
+    if (latestBridgeData.activeProcess) {
+      recordActiveAppTick(latestBridgeData.activeProcess, 0.85);
+    }
+
+    const hasRealBat = Boolean(latestBridgeData.battery?.hasBattery);
+    const normalizedBattery = {
+      hasBattery: hasRealBat,
+      pct: hasRealBat ? Math.max(0, Math.min(100, Number(latestBridgeData.battery?.pct ?? 0))) : 0,
+      charging: hasRealBat ? Boolean(latestBridgeData.battery?.charging) : false,
+    };
+
+    const sysPayload = {
       cpuPct: getCpuPct(),
       ramPct,
       gpuPct: latestBridgeData.gpuPct ?? 0,
       netDownBps: latestBridgeData.netDownBps ?? 0,
       netUpBps: latestBridgeData.netUpBps ?? 0,
       volumePct: latestBridgeData.volumePct ?? 50,
+      volumeMuted: currentVolumeMuted,
       brightnessPct: latestBridgeData.brightnessPct ?? -1,
       wifiSsid: latestBridgeData.wifiSsid ?? '',
       wifiEnabled: Boolean(latestBridgeData.wifiEnabled),
@@ -842,10 +1287,17 @@ function startWindowsBridge(): void {
       hotspotEnabled: Boolean(latestBridgeData.hotspotEnabled),
       activeProcess: latestBridgeData.activeProcess ?? '',
       isFullscreen: Boolean(latestBridgeData.isFullscreen),
-      battery: latestBridgeData.battery ?? { hasBattery: false, pct: 100, charging: true },
+      battery: normalizedBattery,
+      btDevices: currentBtDevices,
       weather: latestWeather,
+      privacy: latestBridgeData.privacy ?? { micActive: false, micApp: '', camActive: false, camApp: '' },
       media: latestBridgeData.media ?? null,
-    });
+    };
+
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('island:system-state', sysPayload);
+    }
+    broadcastToWidgets('island:system-state', sysPayload);
   }, 850);
 
   bridgeProcess.on('exit', () => {
@@ -885,6 +1337,7 @@ function readSettings(): IslandSettings {
     activeThemeId: 'obsidian-black',
     triggerMode: 'hover',
     character: 'eyes',
+    customAvatar: { sameForAll: true, images: {} },
     characterSize: 'usual',
     eyesFollowCursor: true,
     musicBuddy: 'bars',
@@ -904,8 +1357,15 @@ function readSettings(): IslandSettings {
     openIslandSize: 'default',
     foldedTransparency: 0,
     openTransparency: 0,
+    glassBlur: 28,
+    cornerRadius: 20,
+    ambientMediaGlow: false,
+    wallpaperPreset: 'obsidian-studio',
+    lockScreenEnabled: false,
+    lockScreenShowClock: true,
+    lockScreenShowMedia: true,
     timeFormat: 'auto',
-    openDelayMs: 150,
+    openDelayMs: 40,
     closeDelayMs: 350,
     hotkeys: {
       toggleIsland: 'Alt+Space',
@@ -913,6 +1373,13 @@ function readSettings(): IslandSettings {
       screenshot: 'CommandOrControl+Shift+S',
       qrScan: 'CommandOrControl+Shift+Q',
       mediaToggle: 'Alt+P',
+      nextTrack: '',
+      prevTrack: '',
+      volumeUp: '',
+      volumeDown: '',
+      volumeMute: '',
+      toggleWidgets: 'CommandOrControl+Alt+W',
+      openSettings: 'CommandOrControl+Alt+S',
       screenRecord: 'CommandOrControl+Shift+R',
       openCommand: 'CommandOrControl+Shift+Space',
       quickNote: 'CommandOrControl+Shift+N',
@@ -931,14 +1398,43 @@ function readSettings(): IslandSettings {
     hiddenTabs: [],
     showClipboard: true,
     onboardingCompleted: false,
+    popupPrefs: {
+      enabled: true,
+      connections: true,
+      battery: true,
+      notifications: true,
+      downloads: true,
+      volume: true,
+      brightness: true,
+      lockKeys: true,
+      timer: true,
+      privacy: true,
+      suppressWinBanners: true,
+      suppressWinVolumeOsd: true,
+    },
   };
   try {
     const raw = fs.readFileSync(getSettingsPath(), 'utf-8');
     const parsed = JSON.parse(raw) as Partial<IslandSettings>;
+    const islandShape: 'notch' | 'pill' =
+      parsed.islandShape === 'pill' || parsed.islandShape === 'notch'
+        ? parsed.islandShape
+        : defaults.islandShape;
+    const validSize = (v: unknown): 'compact' | 'default' | 'large' =>
+      v === 'compact' || v === 'default' || v === 'large' ? v : 'default';
+    const cornerRadius =
+      typeof parsed.cornerRadius === 'number' && Number.isFinite(parsed.cornerRadius)
+        ? Math.max(0, Math.min(40, Math.round(parsed.cornerRadius)))
+        : defaults.cornerRadius;
     return {
       ...defaults,
       ...parsed,
+      islandShape,
+      islandSize: validSize(parsed.islandSize ?? defaults.islandSize),
+      openIslandSize: validSize(parsed.openIslandSize ?? defaults.openIslandSize),
+      cornerRadius,
       hotkeys: { ...defaults.hotkeys, ...(parsed.hotkeys ?? {}) },
+      popupPrefs: { ...defaults.popupPrefs, ...(parsed.popupPrefs ?? {}) },
     };
   } catch {
     return defaults;
@@ -1049,7 +1545,7 @@ function createOverlayWindow(): void {
       return;
     }
     const cursor = screen.getCursorScreenPoint();
-    if (cursor.x === lastX && cursor.y === lastY) return;
+    const moved = cursor.x !== lastX || cursor.y !== lastY;
     lastX = cursor.x;
     lastY = cursor.y;
     const bounds = mainWindow.getBounds();
@@ -1076,10 +1572,12 @@ function createOverlayWindow(): void {
       inPillHotzone = false;
       mainWindow.setIgnoreMouseEvents(true, { forward: true });
     }
-    mainWindow.webContents.send('island:cursor-move', {
-      dx: cursor.x - centerX,
-      dy: cursor.y - centerY,
-    });
+    if (moved) {
+      mainWindow.webContents.send('island:cursor-move', {
+        dx: cursor.x - centerX,
+        dy: cursor.y - centerY,
+      });
+    }
   }, 16);
 }
 
@@ -1116,6 +1614,79 @@ app.whenReady().then(() => {
 
   ipcMain.handle('island:get-themes', () => loadAllThemes());
   ipcMain.handle('island:get-settings', () => readSettings());
+  ipcMain.on('island:request-notif-access', () => {
+    if (bridgeProcess && !bridgeProcess.killed) {
+      bridgeProcess.stdin.write('notif:request-access\n');
+    }
+  });
+  ipcMain.on('island:open-win-notif-settings', () => {
+    void shell.openExternal('ms-settings:notifications');
+  });
+  ipcMain.on('island:window-minimize', (event) => {
+    BrowserWindow.fromWebContents(event.sender)?.minimize();
+  });
+  ipcMain.on('island:window-maximize', (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (!win) return;
+    if (win.isMaximized()) win.unmaximize();
+    else win.maximize();
+  });
+  ipcMain.on('island:window-close', (event) => {
+    BrowserWindow.fromWebContents(event.sender)?.close();
+  });
+
+  // Watch Downloads folder for newly completed downloads
+  try {
+    const dlDir = app.getPath('downloads');
+    const dlTimers = new Map<string, NodeJS.Timeout>();
+    const recentDownloads = new Set<string>();
+    fs.watch(dlDir, (_evt, filename) => {
+      if (!filename) return;
+      const lower = filename.toLowerCase();
+      if (
+        lower.endsWith('.tmp') ||
+        lower.endsWith('.crdownload') ||
+        lower.endsWith('.part') ||
+        lower.endsWith('.opdownload') ||
+        lower === 'desktop.ini'
+      ) {
+        return;
+      }
+      const fullPath = path.join(dlDir, filename);
+      const prevTimer = dlTimers.get(fullPath);
+      if (prevTimer) clearTimeout(prevTimer);
+      dlTimers.set(
+        fullPath,
+        setTimeout(() => {
+          dlTimers.delete(fullPath);
+          try {
+            if (!fs.existsSync(fullPath)) return;
+            const st = fs.statSync(fullPath);
+            if (!st.isFile() || st.size <= 0) return;
+            const sig = `${fullPath}:${st.size}`;
+            if (recentDownloads.has(sig)) return;
+            recentDownloads.add(sig);
+            setTimeout(() => recentDownloads.delete(sig), 10000);
+            if (isPopupAllowed('download') && mainWindow && !mainWindow.isDestroyed()) {
+              mainWindow.webContents.send('island:popup', {
+                id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+                kind: 'download',
+                title: 'Download Complete',
+                subtitle: filename,
+                filePath: fullPath,
+                accent: 'blue',
+                durationMs: 4500,
+              });
+            }
+          } catch {
+            // ignore transient lock
+          }
+        }, 750)
+      );
+    });
+  } catch {
+    // ignore if Downloads watcher cannot start
+  }
 
   const registerHotkeys = (s: IslandSettings) => {
     try {
@@ -1154,6 +1725,65 @@ app.whenReady().then(() => {
         if (bridgeProcess && !bridgeProcess.killed) {
           bridgeProcess.stdin.write('media:toggle\n');
         }
+      });
+      tryReg(s.hotkeys.nextTrack || '', () => {
+        if (bridgeProcess && !bridgeProcess.killed) {
+          bridgeProcess.stdin.write('media:next\n');
+        }
+      });
+      tryReg(s.hotkeys.prevTrack || '', () => {
+        if (bridgeProcess && !bridgeProcess.killed) {
+          bridgeProcess.stdin.write('media:prev\n');
+        }
+      });
+      tryReg(s.hotkeys.volumeUp || '', () => {
+        const next = setSystemVolumeLevel(currentVolumePct + 5);
+        if (isPopupAllowed('volume') && mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('island:popup', {
+            id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            kind: 'volume',
+            title: 'Volume',
+            valuePct: next,
+            muted: false,
+            accent: 'blue',
+            durationMs: 1700,
+          });
+        }
+      });
+      tryReg(s.hotkeys.volumeDown || '', () => {
+        const next = setSystemVolumeLevel(currentVolumePct - 5);
+        if (isPopupAllowed('volume') && mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('island:popup', {
+            id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            kind: 'volume',
+            title: 'Volume',
+            valuePct: next,
+            muted: false,
+            accent: 'blue',
+            durationMs: 1700,
+          });
+        }
+      });
+      tryReg(s.hotkeys.volumeMute || '', () => {
+        void toggleSystemMuteState().then((muted) => {
+          if (isPopupAllowed('volume') && mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('island:popup', {
+              id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+              kind: 'volume',
+              title: muted ? 'Muted' : 'Volume',
+              valuePct: currentVolumePct,
+              muted,
+              accent: muted ? 'red' : 'blue',
+              durationMs: 1700,
+            });
+          }
+        });
+      });
+      tryReg(s.hotkeys.toggleWidgets || '', () => {
+        toggleAllDesktopWidgets();
+      });
+      tryReg(s.hotkeys.openSettings || '', () => {
+        openSettingsWindowFn?.();
       });
       const focusIslandTab = (tab: string) => {
         if (mainWindow && !mainWindow.isDestroyed()) {
@@ -1200,40 +1830,68 @@ app.whenReady().then(() => {
     if (onboardingWindow && !onboardingWindow.isDestroyed()) {
       onboardingWindow.webContents.send('island:settings-updated', s);
     }
+    broadcastToWidgets('island:settings-updated', s);
     try {
       app.setLoginItemSettings({ openAtLogin: Boolean(s.startWithWindows) });
     } catch {
       // Ignore login item errors in dev
     }
     registerHotkeys(s);
+    if (bridgeProcess && !bridgeProcess.killed) {
+      bridgeProcess.stdin.write(
+        s.popupPrefs?.suppressWinBanners !== false ? 'notif:suppress:on\n' : 'notif:suppress:off\n'
+      );
+      bridgeProcess.stdin.write(
+        s.popupPrefs?.suppressWinVolumeOsd !== false
+          ? 'volume:suppress:on\n'
+          : 'volume:suppress:off\n'
+      );
+    }
   };
 
   applyMainSettings(readSettings());
 
   ipcMain.handle('island:save-settings', (_event, partial: Partial<IslandSettings>) => {
     const cur = readSettings();
+    const validSize = (v: unknown, fb: 'compact' | 'default' | 'large'): 'compact' | 'default' | 'large' =>
+      v === 'compact' || v === 'default' || v === 'large' ? v : fb;
+    const islandShape: 'notch' | 'pill' =
+      partial.islandShape === 'pill' || partial.islandShape === 'notch'
+        ? partial.islandShape
+        : cur.islandShape;
+    const cornerRadius =
+      typeof partial.cornerRadius === 'number' && Number.isFinite(partial.cornerRadius)
+        ? Math.max(0, Math.min(40, Math.round(partial.cornerRadius)))
+        : cur.cornerRadius;
     const updated: IslandSettings = {
       ...cur,
       ...partial,
+      islandShape,
+      islandSize: validSize(partial.islandSize, cur.islandSize),
+      openIslandSize: validSize(partial.openIslandSize, cur.openIslandSize),
+      cornerRadius,
       hotkeys: partial.hotkeys ? { ...cur.hotkeys, ...partial.hotkeys } : cur.hotkeys,
+      popupPrefs: partial.popupPrefs ? { ...cur.popupPrefs, ...partial.popupPrefs } : cur.popupPrefs,
     };
     const saved = writeSettings(updated);
     applyMainSettings(saved);
     return saved;
   });
 
-  ipcMain.on('island:open-settings', () => {
+  const openSettingsWindow = () => {
     if (settingsWindow && !settingsWindow.isDestroyed()) {
       settingsWindow.focus();
       return;
     }
     settingsWindow = new BrowserWindow({
-      width: 840,
-      height: 620,
-      minWidth: 700,
-      minHeight: 500,
-      title: 'Adyber Island — Settings',
-      backgroundColor: '#0c0c10',
+      width: 900,
+      height: 650,
+      minWidth: 740,
+      minHeight: 520,
+      frame: false,
+      show: false,
+      title: 'Dynamic Adyber — Settings',
+      backgroundColor: '#0a0b10',
       icon: createAppIcon(),
       skipTaskbar: false,
       autoHideMenuBar: true,
@@ -1242,6 +1900,11 @@ app.whenReady().then(() => {
         contextIsolation: true,
         nodeIntegration: false,
       },
+    });
+    settingsWindow.once('ready-to-show', () => {
+      if (settingsWindow && !settingsWindow.isDestroyed()) {
+        settingsWindow.show();
+      }
     });
     const devUrl =
       process.env.VITE_DEV_SERVER_URL ||
@@ -1257,6 +1920,11 @@ app.whenReady().then(() => {
     settingsWindow.on('closed', () => {
       settingsWindow = null;
     });
+  };
+
+  openSettingsWindowFn = openSettingsWindow;
+  ipcMain.on('island:open-settings', () => {
+    openSettingsWindow();
   });
 
   const openOnboardingWindow = () => {
@@ -1270,7 +1938,7 @@ app.whenReady().then(() => {
       frame: false,
       resizable: false,
       center: true,
-      title: 'Welcome to Adyber Island',
+      title: 'Welcome to Dynamic Adyber',
       backgroundColor: '#0c0d12',
       icon: createAppIcon(),
       skipTaskbar: false,
@@ -1880,7 +2548,7 @@ app.whenReady().then(() => {
         .filter((s) => {
           if (s.id.startsWith('screen:')) return true;
           const n = (s.name || '').trim();
-          return n.length > 0 && n !== 'Adyber Island';
+          return n.length > 0 && n !== 'Adyber Island' && n !== 'Dynamic Adyber';
         })
         .map((s) => ({
           id: s.id,
@@ -2355,7 +3023,7 @@ app.whenReady().then(() => {
       height: 680,
       minWidth: 720,
       minHeight: 520,
-      title: 'Adyber Island — Image Editor',
+      title: 'Dynamic Adyber — Image Editor',
       backgroundColor: '#0c0c10',
       icon: createAppIcon(),
       skipTaskbar: false,
@@ -2718,16 +3386,87 @@ app.whenReady().then(() => {
     }
   });
 
+  ipcMain.handle('island:search-wallpapers', (_event, opts: { query?: string; category?: string; page?: number }) =>
+    searchWallpapers(opts || {})
+  );
+  ipcMain.handle('island:get-wallpaper-state', () => getWallpaperState());
+  ipcMain.handle('island:download-wallpaper', (_event, item: WallpaperItem) =>
+    downloadWallpaper(item)
+  );
+  ipcMain.handle('island:apply-wallpaper', (_event, id: string) => applyWallpaper(id));
+  ipcMain.handle('island:pick-custom-wallpaper', () => pickCustomWallpaper(settingsWindow));
+  ipcMain.handle('island:delete-wallpaper', (_event, id: string) => deleteWallpaper(id));
+
+  setWidgetsChangeListener((state) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('island:widgets-updated', state);
+    }
+    if (settingsWindow && !settingsWindow.isDestroyed()) {
+      settingsWindow.webContents.send('island:widgets-updated', state);
+    }
+  });
+  ipcMain.handle('island:get-widget-configs', () => getWidgetConfigs());
+  ipcMain.handle(
+    'island:save-widget-config',
+    (_event, cfg: Partial<DesktopWidgetConfig> & { id: DesktopWidgetId }) => saveWidgetConfig(cfg)
+  );
+  ipcMain.handle(
+    'island:toggle-desktop-widget',
+    (_event, id: DesktopWidgetId, enabled: boolean) => toggleDesktopWidget(id, enabled)
+  );
+  ipcMain.handle('island:get-widgets-state', () => getWidgetsState());
+  ipcMain.handle('island:fetch-weather', (_event, city?: string) => fetchWeather(city));
+  ipcMain.handle('island:fetch-stock-quotes', (_event, symbols: string[]) =>
+    fetchStockQuotes(symbols)
+  );
+  ipcMain.handle('island:get-screentime-stats', () => getScreenTimeStats());
+  ipcMain.handle('island:get-widget-battery-info', () => ({
+    hasBattery: currentBatteryState.hasBattery,
+    batteryPct: currentBatteryState.hasBattery ? currentBatteryState.pct : null,
+    charging: currentBatteryState.hasBattery ? currentBatteryState.charging : false,
+    btDevices: currentBtDevices,
+  }));
+  ipcMain.handle('island:set-system-volume', (_event, pct: number) => setSystemVolumeLevel(pct));
+  ipcMain.handle('island:toggle-system-mute', () => toggleSystemMuteState());
+  ipcMain.on('island:show-widget-menu', (_event, id: DesktopWidgetId) => {
+    showWidgetContextMenu(id);
+  });
+  ipcMain.on('island:clear-widget-select', (_event, id: DesktopWidgetId) => {
+    setWidgetSelectMode(id, false);
+  });
+  ipcMain.handle(
+    'island:set-widget-size',
+    (_event, id: DesktopWidgetId, size: DesktopWidgetSize) => setWidgetSize(id, size)
+  );
+  ipcMain.handle('island:auto-arrange-widgets', () => autoArrangeAllWidgets());
+
+  protocol.handle('adyber-media', (request) => {
+    try {
+      const u = new URL(request.url);
+      const filePath = u.searchParams.get('path') || '';
+      const wallpapersDir = path.resolve(app.getPath('userData'), 'wallpapers');
+      const resolved = path.resolve(filePath);
+      if (!resolved.toLowerCase().startsWith(wallpapersDir.toLowerCase()) || !fs.existsSync(resolved)) {
+        return new Response('Not found', { status: 404 });
+      }
+      return net.fetch(pathToFileURL(resolved).toString());
+    } catch {
+      return new Response('Bad request', { status: 400 });
+    }
+  });
+
   createOverlayWindow();
   startWindowsBridge();
   startClipboardWatcher();
+  void restoreActiveWallpaperOnBoot();
+  restoreWidgetsOnBoot();
 
   tray = new Tray(createAppIcon().resize({ width: 16, height: 16 }));
-  tray.setToolTip('Adyber Island');
+  tray.setToolTip('Dynamic Adyber');
   tray.setContextMenu(
     Menu.buildFromTemplate([
       {
-        label: 'Show Adyber Island',
+        label: 'Show Dynamic Adyber',
         click: () => {
           if (mainWindow && !mainWindow.isDestroyed()) {
             mainWindow.setOpacity(1);
@@ -2779,6 +3518,8 @@ app.whenReady().then(() => {
 app.on('before-quit', () => {
   globalShortcut.unregisterAll();
   bridgeProcess?.kill();
+  closeVideoWallpaperWindow();
+  closeAllWidgetWindows();
   if (tray && !tray.isDestroyed()) {
     tray.destroy();
   }

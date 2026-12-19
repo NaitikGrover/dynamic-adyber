@@ -1,0 +1,250 @@
+/* Wallpapers section styles — imported by WallpapersSection.tsx */
+
+.settings-section .wp-head-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.wp-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.wp-default-btn {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: transparent;
+  color: rgba(255, 255, 255, 0.56);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 150ms ease, background 150ms ease, border-color 150ms ease;
+}
+
+.wp-default-btn:hover:not(:disabled) {
+  color: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.wp-default-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* Sleek modern search bar */
+.settings-section .wp-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+  transition: border-color 180ms ease, background 180ms ease, box-shadow 180ms ease;
+}
+
+.settings-section .wp-search-wrap:hover {
+  border-color: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.055);
+}
+
+.settings-section .wp-search-wrap:focus-within {
+  border-color: rgba(129, 140, 248, 0.72);
+  background: rgba(255, 255, 255, 0.065);
+  box-shadow:
+    0 0 0 3px rgba(129, 140, 248, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.settings-section .wp-search-wrap.is-searching {
+  animation: wpSearchPulse 1.6s ease-in-out infinite;
+}
+
+@keyframes wpSearchPulse {
+  0%, 100% {
+    border-color: rgba(129, 140, 248, 0.42);
+  }
+  50% {
+    border-color: rgba(129, 140, 248, 0.75);
+  }
+}
+
+.settings-section .wp-search-icon {
+  position: absolute;
+  left: 14px;
+  width: 16px;
+  height: 16px;
+  color: rgba(255, 255, 255, 0.42);
+  pointer-events: none;
+  transition: color 160ms ease;
+}
+
+.settings-section .wp-search-wrap:focus-within .wp-search-icon {
+  color: rgba(165, 180, 252, 0.92);
+}
+
+.settings-section .wp-search-input {
+  width: 100%;
+  height: 44px;
+  border: none;
+  background: transparent;
+  color: #f4f5f8;
+  border-radius: 14px;
+  padding: 0 76px 0 42px;
+  font-size: 13px;
+  font-weight: 450;
+  letter-spacing: -0.005em;
+  outline: none;
+}
+
+.settings-section .wp-search-input::placeholder {
+  color: rgba(255, 255, 255, 0.36);
+}
+
+.settings-section .wp-search-input:focus {
+  border-color: transparent;
+  background: transparent;
+}
+
+.wp-search-controls {
+  position: absolute;
+  right: 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wp-search-spinner {
+  width: 15px;
+  height: 15px;
+  border-radius: 999px;
+  border: 2px solid rgba(165, 180, 252, 0.22);
+  border-top-color: #a5b4fc;
+  animation: wpSpin 0.72s linear infinite;
+  pointer-events: none;
+  flex-shrink: 0;
+}
+
+@keyframes wpSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.settings-section .wp-search-clear-icon {
+  position: static;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: none;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.7);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition: background 140ms ease, color 140ms ease, transform 140ms ease;
+}
+
+.settings-section .wp-search-clear-icon:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+.settings-section .wp-search-clear-icon:active {
+  transform: scale(0.92);
+}
+
+/* Preview modal: layered instant thumb + smooth decoded HD fade-in */
+.wp-modal .wp-modal-media-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #090a0e;
+  overflow: hidden;
+}
+
+.wp-modal .wp-modal-media {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.wp-modal .wp-modal-media-thumb {
+  z-index: 1;
+  transform: scale(1.005);
+  transition: filter 260ms ease, transform 260ms ease;
+}
+
+.wp-modal .wp-modal-media-thumb.is-loading {
+  filter: blur(1.5px);
+}
+
+.wp-modal .wp-modal-media-full {
+  z-index: 2;
+  opacity: 0;
+  will-change: opacity;
+}
+
+.wp-modal .wp-modal-media-full.is-loaded {
+  opacity: 1;
+  animation: wpFadeIn 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes wpFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.wp-modal-hd-badge {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(10, 11, 16, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: rgba(255, 255, 255, 0.84);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity 220ms ease;
+}
+
+.wp-modal-hd-badge.is-hidden {
+  opacity: 0;
+}
+
+.wp-modal-hd-spinner {
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  border: 1.75px solid rgba(255, 255, 255, 0.24);
+  border-top-color: #c7d2fe;
+  animation: wpSpin 0.72s linear infinite;
+}

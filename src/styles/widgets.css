@@ -1,0 +1,1749 @@
+/* ==========================================================================
+   Dynamic Adyber — Desktop Widgets Suite Styles (v2 Bento Overhaul)
+   Scoped strictly with .dw-* (widget internals), .ws-* (Widget Library),
+   and .wfw-* (floating widget window).
+   ========================================================================== */
+
+:root {
+  --dw-bg: #121216;
+  --dw-bg-glass: rgba(18, 18, 22, 0.92);
+  --dw-bg-elevated: rgba(255, 255, 255, 0.06);
+  --dw-bg-hover: rgba(255, 255, 255, 0.11);
+  --dw-border: rgba(255, 255, 255, 0.085);
+  --dw-text: #f6f7fb;
+  --dw-text-2: rgba(235, 240, 250, 0.66);
+  --dw-text-3: rgba(220, 228, 245, 0.4);
+  --dw-accent: #5e9cff;
+  --dw-green: #32d583;
+  --dw-red: #f97066;
+  --dw-pink: #ff6aa2;
+  --dw-amber: #fdb022;
+  --dw-purple: #8b7bff;
+  --dw-radius: 26px;
+  --dw-font: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI Variable', 'Segoe UI', Inter, system-ui, sans-serif;
+}
+
+/* --------------------------------------------------------------------------
+   Base Squircle Card
+   -------------------------------------------------------------------------- */
+.dw-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 16px 18px;
+  border-radius: var(--dw-radius);
+  background: var(--dw-bg-glass);
+  border: 1px solid var(--dw-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  color: var(--dw-text);
+  font-family: var(--dw-font);
+  box-sizing: border-box;
+  overflow: hidden;
+  user-select: none;
+}
+
+.dw-card * {
+  box-sizing: border-box;
+}
+
+.dw-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.dw-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  position: relative;
+  z-index: 1;
+}
+
+.dw-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(245, 247, 251, 0.72);
+}
+
+.dw-badge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(245, 247, 251, 0.78);
+  white-space: nowrap;
+}
+
+.dw-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  position: relative;
+  z-index: 1;
+  min-height: 0;
+}
+
+.dw-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--dw-text);
+  cursor: pointer;
+  padding: 0;
+  transition: background 0.14s ease, transform 0.1s ease;
+}
+
+.dw-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.dw-icon-btn:active {
+  transform: scale(0.92);
+}
+
+.dw-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f4f7fc;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+
+.dw-pill-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.dw-loading-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.85);
+  animation: dwPulse 1.2s ease-in-out infinite;
+}
+
+@keyframes dwPulse {
+  0%, 100% { opacity: 0.35; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1.1); }
+}
+
+/* Compact inline config overlay (desktop right-click Configure) */
+.dw-cfg-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  padding: 14px;
+  background: rgba(14, 15, 20, 0.96);
+  backdrop-filter: blur(18px);
+  border-radius: inherit;
+}
+
+.dw-cfg-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: rgba(245, 247, 251, 0.8);
+}
+
+.dw-cfg-row {
+  display: flex;
+  gap: 6px;
+}
+
+.dw-cfg-input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  font-size: 11.5px;
+  outline: none;
+  -webkit-app-region: no-drag;
+}
+
+.dw-cfg-input:focus {
+  border-color: rgba(94, 156, 255, 0.7);
+}
+
+.dw-cfg-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.dw-cfg-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  font-size: 10px;
+  font-weight: 650;
+  color: #fff;
+}
+
+.dw-cfg-chip button {
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.65);
+  cursor: pointer;
+  padding: 0;
+  font-size: 12px;
+  line-height: 1;
+  -webkit-app-region: no-drag;
+}
+
+/* --------------------------------------------------------------------------
+   1. Weather Widget (Pixel-Art Full-Bleed Card + 5x7 Pixel Temp)
+   -------------------------------------------------------------------------- */
+.dw-weather-px {
+  position: relative;
+  border-radius: var(--dw-radius);
+  border-color: rgba(255, 255, 255, 0.22);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  color: #ffffff;
+  padding: 16px 16px 14px;
+}
+
+.dw-weather-theme-sunny {
+  background-color: #4f94e8;
+}
+
+.dw-weather-theme-cloudy {
+  background-color: #7e8da8;
+}
+
+.dw-weather-theme-snowy {
+  background-color: #8aa5c4;
+}
+
+.dw-weather-theme-storm {
+  background-color: #2d3246;
+}
+
+.dw-weather-theme-rainy {
+  background-color: #36506e;
+}
+
+.dw-weather-theme-tranquil {
+  background-color: #1f2447;
+}
+
+.dw-weather-loading-bg {
+  background: linear-gradient(160deg, #161822 0%, #0d0e14 100%);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.dw-weather-px-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(8, 12, 24, 0.14) 0%,
+    rgba(8, 12, 24, 0.1) 46%,
+    rgba(6, 9, 20, 0.62) 100%
+  );
+  pointer-events: none;
+  z-index: 1;
+}
+
+.dw-weather-px-content {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 100%;
+  height: 100%;
+}
+
+.dw-weather-px-top {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+}
+
+.dw-weather-px-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.dw-weather-px-loc {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 52%;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: rgba(8, 12, 24, 0.34);
+  backdrop-filter: blur(6px);
+  font-size: 9.5px;
+  font-weight: 650;
+  color: rgba(255, 255, 255, 0.94);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 1;
+}
+
+.dw-weather-px-loc span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dw-px-temp {
+  display: block;
+  max-width: 100%;
+}
+
+.dw-weather-px-cond {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 650;
+  color: #ffffff;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+}
+
+.dw-weather-px-days {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  text-align: center;
+  padding-top: 6px;
+}
+
+.dw-weather-px-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  opacity: 0.78;
+}
+
+.dw-weather-px-day.today {
+  opacity: 1;
+}
+
+.dw-weather-px-weekday {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.84);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+
+.dw-weather-px-daytemp {
+  font-size: 13.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #ffffff;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+
+.dw-weather-state {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.94);
+  font-size: 12px;
+}
+
+.dw-weather-spinner {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  border-top-color: #ffffff;
+  animation: dwSpin 0.8s linear infinite;
+}
+
+@keyframes dwSpin {
+  to { transform: rotate(360deg); }
+}
+
+/* --------------------------------------------------------------------------
+   2. Screen Time Widget (Obsidian Glowing Pink/Purple Bar Chart)
+   -------------------------------------------------------------------------- */
+.dw-screentime {
+  background:
+    radial-gradient(85% 75% at 80% 100%, rgba(255, 106, 162, 0.14), transparent 65%),
+    #121216;
+}
+
+.dw-st-header-val {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dw-st-total {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.dw-st-sub {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #ff7fb3;
+}
+
+.dw-st-chart {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 6px;
+  height: 58px;
+  margin-top: 8px;
+  padding: 0 2px;
+}
+
+.dw-st-col {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.dw-st-bar {
+  width: 100%;
+  max-width: 16px;
+  border-radius: 999px;
+  min-height: 8px;
+  box-shadow: 0 0 12px rgba(255, 106, 162, 0.28);
+  transition: height 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dw-st-col-label {
+  font-size: 8.5px;
+  font-weight: 700;
+  color: var(--dw-text-3);
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.dw-st-dots {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 10px;
+  color: var(--dw-text-2);
+}
+
+.dw-st-dot-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.dw-st-dot-item i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+/* --------------------------------------------------------------------------
+   3. Stocks Widget (Obsidian Crypto/Equity Hero Card)
+   -------------------------------------------------------------------------- */
+.dw-stocks {
+  background:
+    radial-gradient(80% 70% at 90% 10%, rgba(247, 147, 26, 0.14), transparent 60%),
+    #121216;
+}
+
+.dw-stock-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.dw-stock-coin {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dw-stock-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 800;
+  color: #fff;
+  background: linear-gradient(135deg, #f7931a, #ffbe55);
+  box-shadow: 0 4px 14px rgba(247, 147, 26, 0.35);
+  flex-shrink: 0;
+}
+
+.dw-stock-hero-sym {
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.dw-stock-hero-sub {
+  font-size: 10px;
+  color: var(--dw-text-3);
+}
+
+.dw-stock-hero-price {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  margin-top: 6px;
+}
+
+.dw-stock-delta-pill {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+}
+
+.dw-stock-delta-pill.up {
+  color: #4be897;
+  background: rgba(50, 213, 131, 0.16);
+}
+
+.dw-stock-delta-pill.down {
+  color: #ff8c84;
+  background: rgba(249, 112, 102, 0.16);
+}
+
+.dw-stock-mini-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+}
+
+.dw-stock-mini-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.055);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.dw-stock-mini-pill .up { color: #4be897; }
+.dw-stock-mini-pill .down { color: #ff8c84; }
+
+/* --------------------------------------------------------------------------
+   4. Battery Widget (Vibrant Purple-Blue Gradient Progress-Pill Card)
+   -------------------------------------------------------------------------- */
+.dw-battery {
+  background:
+    radial-gradient(90% 80% at 88% 12%, rgba(124, 176, 255, 0.42), transparent 62%),
+    linear-gradient(145deg, #4b39d1 0%, #6344e6 50%, #3b6ef5 100%);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.dw-bat-hero {
+  font-size: 38px;
+  font-weight: 700;
+  letter-spacing: -0.05em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.dw-bat-pill-track {
+  width: 100%;
+  height: 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  overflow: hidden;
+  margin-top: 8px;
+}
+
+.dw-bat-pill-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #b8ffda, #ffffff);
+  transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dw-bat-dev-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.dw-bat-dev-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.9);
+  font-variant-numeric: tabular-nums;
+}
+
+.dw-bat-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.dw-bat-empty-sub {
+  font-size: 10.5px;
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.68);
+}
+
+/* --------------------------------------------------------------------------
+   5. Clock Widget (Nothing-OS Inspired Bold Dot/Geometric Type)
+   -------------------------------------------------------------------------- */
+.dw-clock {
+  background:
+    radial-gradient(95% 85% at 50% 100%, rgba(94, 156, 255, 0.16), transparent 65%),
+    linear-gradient(165deg, #16171d 0%, #0d0e13 100%);
+}
+
+.dw-clock-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  gap: 4px;
+  text-align: center;
+}
+
+.dw-clock-digits {
+  font-size: 46px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  font-family: 'Cascadia Mono', 'SF Mono', 'Consolas', var(--dw-font);
+  color: #f8faff;
+}
+
+.dw-clock-date {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgba(235, 240, 250, 0.56);
+  margin-top: 4px;
+}
+
+.dw-clock-ampm {
+  font-size: 12px;
+  font-weight: 700;
+  color: #7cb0ff;
+  margin-left: 4px;
+}
+
+/* --------------------------------------------------------------------------
+   6. Pet Widget (Minimal Animated Eyes)
+   -------------------------------------------------------------------------- */
+.dw-pet {
+  background:
+    radial-gradient(90% 85% at 50% 50%, var(--pet-glow, rgba(124, 176, 255, 0.18)), transparent 70%),
+    #121216;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+}
+
+.dw-pet-stage {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dw-pet-svg-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.dw-pet-svg-wrap.bounce {
+  transform: scale(1.1) translateY(-3px);
+}
+
+/* --------------------------------------------------------------------------
+   7. Music Player Widget (Dribbble-Inspired Full-Bleed Art + Live Wave Bars)
+   -------------------------------------------------------------------------- */
+.dw-player {
+  position: relative;
+  padding: 0;
+  overflow: hidden;
+  background: #101116;
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.dw-player-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: saturate(1.1);
+  pointer-events: none;
+}
+
+.dw-player-bg-fallback {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(95% 80% at 78% 18%, rgba(45, 212, 191, 0.34), transparent 58%),
+    radial-gradient(90% 75% at 22% 48%, rgba(251, 146, 60, 0.24), transparent 60%),
+    linear-gradient(165deg, #1b222c 0%, #0d0f14 68%, #07080b 100%);
+  pointer-events: none;
+}
+
+.dw-player-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(6, 8, 12, 0.18) 0%,
+    rgba(6, 8, 12, 0.16) 36%,
+    rgba(5, 6, 10, 0.86) 76%,
+    rgba(4, 5, 8, 0.96) 100%
+  );
+  pointer-events: none;
+}
+
+.dw-player-content {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  padding: 14px 16px 15px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  box-sizing: border-box;
+}
+
+.dw-player-top {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 24px;
+}
+
+.dw-player-wave {
+  display: inline-flex;
+  align-items: center;
+  gap: 2.5px;
+  height: 22px;
+}
+
+.dw-player-wave-bar {
+  width: 2.2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.88);
+  transform-origin: center;
+  opacity: 0.45;
+  transform: scaleY(0.32);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.dw-player-wave.is-active .dw-player-wave-bar {
+  opacity: 0.95;
+  animation-name: dwWavePulse;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+  animation-timing-function: ease-in-out;
+}
+
+@keyframes dwWavePulse {
+  0% { transform: scaleY(0.28); }
+  100% { transform: scaleY(1); }
+}
+
+.dw-player-bottom {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dw-player-meta-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.dw-player-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dw-player-artist {
+  font-size: 11px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.72);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dw-player-title {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dw-player-heart {
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.82);
+  padding: 2px;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.14s ease, color 0.14s ease;
+  -webkit-app-region: no-drag;
+}
+
+.dw-player-heart:hover {
+  transform: scale(1.12);
+  color: #ffffff;
+}
+
+.dw-player-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.dw-player-track {
+  width: 100%;
+  height: 3.5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  overflow: hidden;
+}
+
+.dw-player-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #ffffff;
+  transition: width 0.35s linear;
+}
+
+.dw-player-times {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.58);
+}
+
+.dw-player-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding-top: 2px;
+}
+
+.dw-player-skip {
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.88);
+  padding: 4px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.12s ease, color 0.12s ease;
+  -webkit-app-region: no-drag;
+}
+
+.dw-player-skip:hover {
+  color: #ffffff;
+  transform: scale(1.1);
+}
+
+.dw-player-toggle {
+  width: 52px;
+  height: 38px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(12px);
+  color: #ffffff;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.14s ease, transform 0.12s ease;
+  -webkit-app-region: no-drag;
+}
+
+.dw-player-toggle:hover {
+  background: rgba(255, 255, 255, 0.26);
+  transform: scale(1.05);
+}
+
+/* --------------------------------------------------------------------------
+   8. Calendar Widget (Minimal Obsidian + Pink Accent Dot Grid)
+   -------------------------------------------------------------------------- */
+.dw-calendar {
+  background:
+    radial-gradient(80% 70% at 15% 15%, rgba(255, 106, 162, 0.14), transparent 62%),
+    #121216;
+}
+
+.dw-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+  text-align: center;
+  flex: 1;
+  align-content: center;
+}
+
+.dw-cal-wd {
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--dw-text-3);
+  padding-bottom: 2px;
+}
+
+.dw-cal-cell {
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  height: 19px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  color: var(--dw-text-2);
+}
+
+.dw-cal-cell.empty {
+  visibility: hidden;
+}
+
+.dw-cal-cell.today {
+  background: #ff5e7e;
+  color: #ffffff;
+  font-weight: 800;
+  box-shadow: 0 2px 10px rgba(255, 94, 126, 0.5);
+}
+
+/* --------------------------------------------------------------------------
+   9. Volume Widget (Sleek Hardware Pill Slider Squircle)
+   -------------------------------------------------------------------------- */
+.dw-vol2 {
+  background:
+    radial-gradient(100% 85% at 15% 15%, rgba(56, 189, 248, 0.16), transparent 60%),
+    linear-gradient(165deg, #171a24 0%, #0e1016 100%);
+  border-color: rgba(255, 255, 255, 0.11);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 16px;
+}
+
+.dw-vol2.is-muted {
+  background:
+    radial-gradient(100% 85% at 15% 15%, rgba(248, 113, 113, 0.18), transparent 60%),
+    linear-gradient(165deg, #1b161a 0%, #0f0d11 100%);
+}
+
+.dw-vol2-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.dw-vol2-icon-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.08);
+  color: #e0f2fe;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, transform 0.12s ease;
+  -webkit-app-region: no-drag;
+}
+
+.dw-vol2-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+  transform: scale(1.04);
+}
+
+.dw-vol2-icon-btn.is-muted {
+  background: rgba(248, 113, 113, 0.18);
+  border-color: rgba(248, 113, 113, 0.35);
+  color: #fca5a5;
+}
+
+.dw-vol2-readout {
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.dw-vol2-num {
+  font-size: 36px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  color: #ffffff;
+}
+
+.dw-vol2-unit {
+  font-size: 14px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.48);
+}
+
+.dw-vol2-slider-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dw-vol2-pill-track {
+  position: relative;
+  width: 100%;
+  height: 28px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  -webkit-app-region: no-drag;
+}
+
+.dw-vol2-pill-fill {
+  height: 100%;
+  border-radius: 11px;
+  background: linear-gradient(90deg, #38bdf8 0%, #818cf8 100%);
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.35);
+  transition: width 0.12s ease;
+  pointer-events: none;
+}
+
+.dw-vol2.is-muted .dw-vol2-pill-fill {
+  background: rgba(248, 113, 113, 0.45);
+  box-shadow: none;
+}
+
+.dw-vol2-ticks {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  pointer-events: none;
+}
+
+.dw-vol2-ticks span {
+  width: 1.5px;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.dw-vol2-range {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  margin: 0;
+  -webkit-app-region: no-drag;
+}
+
+.dw-vol2-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: rgba(255, 255, 255, 0.52);
+}
+
+.dw-vol2-steps {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.dw-vol2-step {
+  width: 24px;
+  height: 22px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.12s ease, color 0.12s ease;
+  -webkit-app-region: no-drag;
+}
+
+.dw-vol2-step:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+/* --------------------------------------------------------------------------
+   10. System Monitor Widget (Obsidian Triple Radial Rings)
+   -------------------------------------------------------------------------- */
+.dw-system {
+  background:
+    radial-gradient(85% 75% at 50% 100%, rgba(34, 211, 238, 0.14), transparent 65%),
+    #121216;
+}
+
+.dw-sys-rings {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  gap: 6px;
+  flex: 1;
+}
+
+.dw-sys-ring-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.dw-sys-ring-label {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--dw-text-2);
+  text-transform: uppercase;
+}
+
+/* --------------------------------------------------------------------------
+   Widget Library — Unequal Bento / Masonry Showcase (WidgetsSection.tsx)
+   -------------------------------------------------------------------------- */
+.ws-root {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  color: var(--dw-text);
+  font-family: var(--dw-font);
+}
+
+.ws-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.ws-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ws-title {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: #f8faff;
+}
+
+.ws-count-pill {
+  font-size: 10.5px;
+  font-weight: 650;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(94, 156, 255, 0.16);
+  border: 1px solid rgba(94, 156, 255, 0.34);
+  color: #bcd6ff;
+  font-variant-numeric: tabular-nums;
+}
+
+.ws-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  max-width: 300px;
+  min-width: 190px;
+}
+
+.ws-search-icon {
+  position: absolute;
+  left: 12px;
+  color: rgba(220, 228, 245, 0.45);
+  pointer-events: none;
+}
+
+.ws-search-input {
+  width: 100%;
+  height: 36px;
+  padding: 0 32px 0 36px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.045);
+  color: #f5f7fc;
+  font-size: 12.5px;
+  outline: none;
+  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+
+.ws-search-input::placeholder {
+  color: rgba(220, 228, 245, 0.42);
+}
+
+.ws-search-input:focus {
+  background: rgba(255, 255, 255, 0.075);
+  border-color: rgba(94, 156, 255, 0.55);
+  box-shadow: 0 0 0 3px rgba(94, 156, 255, 0.14);
+}
+
+.ws-search-clear {
+  position: absolute;
+  right: 8px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255, 255, 255, 0.12);
+  color: #e6ecf8;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* --------------------------------------------------------------------------
+   2. Screen Time Widget (Dot-Matrix + 4-Row App Legend)
+   -------------------------------------------------------------------------- */
+.dw-st2 {
+  background: #0c0d11;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 15px 15px 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dw-st2-dots {
+  display: grid;
+  grid-template-columns: repeat(14, minmax(0, 1fr));
+  gap: 2.5px;
+  width: 100%;
+}
+
+.dw-st2-dot {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  display: block;
+}
+
+.dw-st2-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.dw-st2-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.dw-st2-app {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.dw-st2-bullet {
+  width: 8.5px;
+  height: 8.5px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.dw-st2-name {
+  color: rgba(255, 255, 255, 0.88);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dw-st2-time {
+  color: rgba(255, 255, 255, 0.84);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.dw-st2-empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.48);
+  text-align: center;
+}
+
+/* --------------------------------------------------------------------------
+   Time Widget (100% Transparent Bare Time + Full Date)
+   -------------------------------------------------------------------------- */
+.dw-time-bare {
+  background: rgba(0, 0, 0, 0.01) !important;
+  border: none !important;
+  box-shadow: none !important;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 2px;
+  padding: 2px 6px;
+  user-select: none;
+  cursor: grab;
+}
+
+/* Subtle preview backdrop ONLY inside the Widget Library so white text reads clearly */
+.dw-time-bare.is-preview {
+  background: linear-gradient(180deg, #0b5a90 0%, #3d7da4 62%, #6e94aa 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+}
+
+.dw-time-bare-digits {
+  font-size: clamp(28px, min(22vw, 44vh), 140px);
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.42);
+  pointer-events: none;
+  user-select: none;
+}
+
+.dw-time-bare-date {
+  font-size: clamp(10px, min(5.4vw, 11vh), 28px);
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.92);
+  letter-spacing: 0.01em;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.42);
+  pointer-events: none;
+  user-select: none;
+}
+
+/* --------------------------------------------------------------------------
+   Clock Widget (Minimal Transparent Analog Dial)
+   -------------------------------------------------------------------------- */
+.dw-analog-clock {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.dw-analog-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  filter: drop-shadow(0 4px 14px rgba(0, 0, 0, 0.45));
+}
+
+/* Unequal Bento Masonry Grid */
+.ws-bento {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 224px;
+  grid-auto-flow: dense;
+  gap: 16px;
+}
+
+@media (max-width: 720px) {
+  .ws-bento {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: 186px;
+  }
+}
+
+@media (max-width: 460px) {
+  .ws-bento {
+    grid-template-columns: 1fr;
+    grid-auto-rows: 186px;
+  }
+}
+
+.ws-tile {
+  position: relative;
+  border-radius: var(--dw-radius);
+  overflow: hidden;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+}
+
+.ws-tile:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.38);
+}
+
+.ws-tile.span-sq {
+  grid-column: span 1;
+  grid-row: span 1;
+}
+
+.ws-tile.span-med {
+  grid-column: span 2;
+  grid-row: span 1;
+}
+
+.ws-tile.span-wide {
+  grid-column: span 2;
+  grid-row: span 1;
+}
+
+.ws-tile.span-tall {
+  grid-column: span 1;
+  grid-row: span 2;
+}
+
+@media (max-width: 520px) {
+  .ws-tile.span-med,
+  .ws-tile.span-wide,
+  .ws-tile.span-tall {
+    grid-column: span 1;
+    grid-row: span 1;
+  }
+}
+
+.ws-tile.is-installed::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--dw-radius);
+  border: 2px solid rgba(94, 156, 255, 0.72);
+  pointer-events: none;
+  z-index: 8;
+}
+
+/* Hover-only corner controls (resting card is 100% pure widget art) */
+.ws-shape-seg-vert {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 4px;
+  border-radius: 12px;
+  background: rgba(10, 11, 16, 0.82);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  opacity: 0;
+  transform: translateX(4px);
+  pointer-events: none;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+  z-index: 12;
+}
+
+.ws-install-corner {
+  position: absolute;
+  bottom: 10px;
+  right: 10px;
+  opacity: 0;
+  transform: translateY(4px);
+  pointer-events: none;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+  z-index: 12;
+}
+
+.ws-tile:hover .ws-shape-seg-vert,
+.ws-tile:focus-within .ws-shape-seg-vert,
+.ws-tile:hover .ws-install-corner,
+.ws-tile:focus-within .ws-install-corner {
+  opacity: 1;
+  transform: translate(0, 0);
+  pointer-events: auto;
+}
+
+.ws-tile.ws-tile-weather {
+  width: 100%;
+  height: 100%;
+}
+
+.ws-shape-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 22px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: rgba(225, 232, 245, 0.58);
+  cursor: pointer;
+  padding: 0;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.ws-shape-btn:hover {
+  color: #fff;
+}
+
+.ws-shape-btn.active {
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+}
+
+.ws-install-btn {
+  height: 24px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: none;
+  background: #ffffff;
+  color: #10121a;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: opacity 0.14s ease, background 0.14s ease;
+}
+
+.ws-install-btn:hover {
+  opacity: 0.9;
+}
+
+.ws-install-btn.installed {
+  background: rgba(94, 156, 255, 0.92);
+  color: #ffffff;
+}
+
+.ws-empty {
+  padding: 36px 16px;
+  text-align: center;
+  color: rgba(220, 228, 245, 0.52);
+  font-size: 13px;
+}
+
+/* --------------------------------------------------------------------------
+   Floating Desktop Widget Window (WidgetWindow.tsx)
+   -------------------------------------------------------------------------- */
+.wfw-root {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  padding: 0;
+  margin: 0;
+  box-sizing: border-box;
+  background: transparent !important;
+  border: none;
+  box-shadow: none;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  -webkit-app-region: drag;
+}
+
+.wfw-root button,
+.wfw-root input,
+.wfw-root select,
+.wfw-root a,
+.wfw-root textarea,
+.wfw-root .w-interactive,
+.wfw-root .dw-pet-svg-wrap {
+  -webkit-app-region: no-drag;
+}
+
+/* Invisible OS resize pass-through hit-areas (zero visible UI on hover) */
+.wfw-edge,
+.wfw-corner {
+  position: fixed;
+  z-index: 40;
+  background: transparent;
+  -webkit-app-region: no-drag;
+}
+
+.wfw-edge.top    { top: 0; left: 12px; right: 12px; height: 6px; cursor: ns-resize; }
+.wfw-edge.bottom { bottom: 0; left: 12px; right: 12px; height: 6px; cursor: ns-resize; }
+.wfw-edge.left   { left: 0; top: 12px; bottom: 12px; width: 6px; cursor: ew-resize; }
+.wfw-edge.right  { right: 0; top: 12px; bottom: 12px; width: 6px; cursor: ew-resize; }
+
+.wfw-corner.tl { top: 0; left: 0; width: 12px; height: 12px; cursor: nwse-resize; }
+.wfw-corner.tr { top: 0; right: 0; width: 12px; height: 12px; cursor: nesw-resize; }
+.wfw-corner.bl { bottom: 0; left: 0; width: 12px; height: 12px; cursor: nesw-resize; }
+.wfw-corner.br { bottom: 0; right: 0; width: 12px; height: 12px; cursor: nwse-resize; }
+
+.wfw-content {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  background: transparent !important;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+  margin: 0;
+}
+
+.wfw-root .dw-card {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  transition: none;
+}
+
+.wfw-root.wfw-selected .dw-card {
+  outline: 2px dashed rgba(94, 156, 255, 0.85);
+  outline-offset: -3px;
+}
+
+.wfw-resize-dot {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #5e9cff;
+  border: 1.5px solid #ffffff;
+  pointer-events: none;
+  z-index: 30;
+}
+
+.wfw-resize-dot.tl { top: 4px; left: 4px; }
+.wfw-resize-dot.tr { top: 4px; right: 4px; }
+.wfw-resize-dot.bl { bottom: 4px; left: 4px; }
+.wfw-resize-dot.br { bottom: 4px; right: 4px; }

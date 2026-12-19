@@ -159,4 +159,61 @@ contextBridge.exposeInMainWorld('islandAPI', {
   clearShelfFiles: () => ipcRenderer.invoke('island:clear-shelf-files'),
   revealInFolder: (filePath: string) => ipcRenderer.send('island:reveal-in-folder', filePath),
   startDragShelfFiles: (paths: string[]) => ipcRenderer.send('island:drag-shelf-files', paths),
+  onPopup: (cb: (popup: unknown) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, popup: unknown) => cb(popup);
+    ipcRenderer.on('island:popup', handler);
+    return () => ipcRenderer.removeListener('island:popup', handler);
+  },
+  requestNotificationAccess: () => ipcRenderer.send('island:request-notif-access'),
+  openWindowsNotificationSettings: () => ipcRenderer.send('island:open-win-notif-settings'),
+  searchWallpapers: (opts: { query?: string; category?: string; page?: number }) =>
+    ipcRenderer.invoke('island:search-wallpapers', opts),
+  getWallpaperState: () => ipcRenderer.invoke('island:get-wallpaper-state'),
+  downloadWallpaper: (item: unknown) => ipcRenderer.invoke('island:download-wallpaper', item),
+  applyWallpaper: (id: string) => ipcRenderer.invoke('island:apply-wallpaper', id),
+  pickCustomWallpaper: () => ipcRenderer.invoke('island:pick-custom-wallpaper'),
+  deleteWallpaper: (id: string) => ipcRenderer.invoke('island:delete-wallpaper', id),
+  windowMinimize: () => ipcRenderer.send('island:window-minimize'),
+  windowMaximize: () => ipcRenderer.send('island:window-maximize'),
+  windowClose: () => ipcRenderer.send('island:window-close'),
+  getWidgetConfigs: () => ipcRenderer.invoke('island:get-widget-configs'),
+  saveWidgetConfig: (cfg: Record<string, unknown>) =>
+    ipcRenderer.invoke('island:save-widget-config', cfg),
+  toggleDesktopWidget: (id: string, enabled: boolean) =>
+    ipcRenderer.invoke('island:toggle-desktop-widget', id, enabled),
+  getWidgetsState: () => ipcRenderer.invoke('island:get-widgets-state'),
+  onWidgetsUpdated: (cb: (state: unknown) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, state: unknown) => cb(state);
+    ipcRenderer.on('island:widgets-updated', handler);
+    return () => ipcRenderer.removeListener('island:widgets-updated', handler);
+  },
+  fetchWeather: (city?: string) => ipcRenderer.invoke('island:fetch-weather', city),
+  fetchStockQuotes: (symbols: string[]) => ipcRenderer.invoke('island:fetch-stock-quotes', symbols),
+  getScreenTimeStats: () => ipcRenderer.invoke('island:get-screentime-stats'),
+  getWidgetBatteryInfo: () => ipcRenderer.invoke('island:get-widget-battery-info'),
+  setSystemVolume: (pct: number) => ipcRenderer.invoke('island:set-system-volume', pct),
+  toggleSystemMute: () => ipcRenderer.invoke('island:toggle-system-mute'),
+  showWidgetContextMenu: (id: string) => ipcRenderer.send('island:show-widget-menu', id),
+  setWidgetSize: (id: string, size: string) =>
+    ipcRenderer.invoke('island:set-widget-size', id, size),
+  autoArrangeWidgets: () => ipcRenderer.invoke('island:auto-arrange-widgets'),
+  onWidgetRefresh: (cb: (id: string) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, id: string) => cb(id);
+    ipcRenderer.on('island:widget-refresh', handler);
+    return () => ipcRenderer.removeListener('island:widget-refresh', handler);
+  },
+  onWidgetSelectMode: (cb: (payload: { id: string; selected: boolean }) => void) => {
+    const handler = (
+      _event: Electron.IpcRendererEvent,
+      payload: { id: string; selected: boolean }
+    ) => cb(payload);
+    ipcRenderer.on('island:widget-select-mode', handler);
+    return () => ipcRenderer.removeListener('island:widget-select-mode', handler);
+  },
+  clearWidgetSelectMode: (id: string) => ipcRenderer.send('island:clear-widget-select', id),
+  onWidgetConfigure: (cb: (id: string) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, id: string) => cb(id);
+    ipcRenderer.on('island:widget-configure', handler);
+    return () => ipcRenderer.removeListener('island:widget-configure', handler);
+  },
 });

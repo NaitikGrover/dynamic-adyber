@@ -18,6 +18,20 @@ using System.Threading;
 
 public static class StdinHub {
     public static readonly ConcurrentQueue<string> Queue = new ConcurrentQueue<string>();
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr FindWindow(string lpClassName, string lpWindowName);
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(IntPtr hWnd);
+
+    public static void HideOsToastBanner() {
+        try {
+            IntPtr h1 = FindWindow("Windows.UI.Core.CoreWindow", "New notification");
+            if (h1 != IntPtr.Zero && IsWindowVisible(h1)) ShowWindow(h1, 0);
+        } catch {}
+    }
+
     public static void Start() {
         var t = new Thread(() => {
             try {
@@ -88,6 +102,20 @@ public static class CoreAudioHelper {
         try {
             float v = Math.Max(0f, Math.Min(1f, pct / 100f));
             GetEndpoint().SetMasterVolumeLevelScalar(v, Guid.Empty);
+        } catch {}
+    }
+
+    public static bool GetMute() {
+        try {
+            bool m;
+            GetEndpoint().GetMute(out m);
+            return m;
+        } catch { return false; }
+    }
+
+    public static void SetMute(bool mute) {
+        try {
+            GetEndpoint().SetMute(mute, Guid.Empty);
         } catch {}
     }
 }
@@ -225,6 +253,21 @@ public static class WindowFocusHelper {
 public static class AltShiftWatcher {
     [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int vKey);
     private static volatile bool _triggered = false;
+    private static long _lastVolKeyTicks = 0;
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr FindWindow(string lpClassName, string lpWindowName);
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(IntPtr hWnd);
+
+    public static void HideOsToastBanner() {
+        try {
+            IntPtr h1 = FindWindow("Windows.UI.Core.CoreWindow", "New notification");
+            if (h1 != IntPtr.Zero && IsWindowVisible(h1)) ShowWindow(h1, 0);
+        } catch {}
+    }
 
     public static void Start() {
         var t = new Thread(() => {
@@ -234,6 +277,14 @@ public static class AltShiftWatcher {
             DateTime lastFire = DateTime.MinValue;
             while (true) {
                 try {
+                    if ((GetAsyncKeyState(0xAD) & 0x8000) != 0 ||
+                        (GetAsyncKeyState(0xAE) & 0x8000) != 0 ||
+                        (GetAsyncKeyState(0xAF) & 0x8000) != 0) {
+                        _lastVolKeyTicks = DateTime.UtcNow.Ticks;
+                    }
+                    if (VolumeHookHelper.SuppressBanners) {
+                        VolumeHookHelper.HideOsToastBanner();
+                    }
                     bool alt = (GetAsyncKeyState(0x12) & 0x8000) != 0;
                     bool shift = (GetAsyncKeyState(0x10) & 0x8000) != 0;
                     if (alt && shift) {
@@ -270,6 +321,124 @@ public static class AltShiftWatcher {
         if (!_triggered) return false;
         _triggered = false;
         return true;
+    }
+
+    public static void MarkVolumeKey() {
+        _lastVolKeyTicks = DateTime.UtcNow.Ticks;
+    }
+
+    public static bool IsVolumeKeyRecent(int ms) {
+        long ticks = _lastVolKeyTicks;
+        if (ticks == 0) return false;
+        return (DateTime.UtcNow.Ticks - ticks) <= (long)ms * TimeSpan.TicksPerMillisecond;
+    }
+}
+
+public static class DeviceChangeWatcher {
+    private static volatile bool _changed = false;
+    public static void MarkChanged() { _changed = true; }
+    public static bool HasChanged() { return _changed; }
+    public static bool ConsumeChanged() {
+        if (!_changed) return false;
+        _changed = false;
+        return true;
+    }
+}
+
+public static class VolumeHookHelper {
+    public static volatile bool Enabled = false;
+    public static volatile bool SuppressBanners = true;
+    private delegate IntPtr LowLevelKeyboardProc(int nCode, IntPtr wParam, IntPtr lParam);
+    private delegate IntPtr WndProcDelegate(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+    private static LowLevelKeyboardProc _proc = HookCallback;
+    private static WndProcDelegate _wndProc = WindowProc;
+    private static IntPtr _hookId = IntPtr.Zero;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MSG { public IntPtr hwnd; public uint message; public IntPtr wParam; public IntPtr lParam; public uint time; public int x; public int y; }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct WNDCLASS { public uint style; public WndProcDelegate lpfnWndProc; public int cbClsExtra; public int cbWndExtra; public IntPtr hInstance; public IntPtr hIcon; public IntPtr hCursor; public IntPtr hbrBackground; public string lpszMenuName; public string lpszClassName; }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern IntPtr SetWindowsHookEx(int idHook, LowLevelKeyboardProc lpfn, IntPtr hMod, uint dwThreadId);
+    [DllImport("user32.dll")]
+    private static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")]
+    private static extern int GetMessage(out MSG lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax);
+    [DllImport("user32.dll")]
+    private static extern bool TranslateMessage(ref MSG lpMsg);
+    [DllImport("user32.dll")]
+    private static extern IntPtr DispatchMessage(ref MSG lpMsg);
+    [DllImport("user32.dll")]
+    private static extern IntPtr DefWindowProc(IntPtr hWnd, uint uMsg, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern ushort RegisterClass(ref WNDCLASS lpWndClass);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr CreateWindowEx(int exStyle, string className, string winName, int style, int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr inst, IntPtr param);
+    [DllImport("kernel32.dll", CharSet = CharSet.Auto)]
+    private static extern IntPtr GetModuleHandle(string lpModuleName);
+
+    private static IntPtr WindowProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam) {
+        if (msg == 0x0219) {
+            int dbt = wParam.ToInt32();
+            if (dbt == 0x8000 || dbt == 0x8004 || dbt == 0x0007) {
+                DeviceChangeWatcher.MarkChanged();
+            }
+        }
+        return DefWindowProc(hWnd, msg, wParam, lParam);
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr FindWindow(string lpClassName, string lpWindowName);
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(IntPtr hWnd);
+
+    public static void HideOsToastBanner() {
+        try {
+            IntPtr h1 = FindWindow("Windows.UI.Core.CoreWindow", "New notification");
+            if (h1 != IntPtr.Zero && IsWindowVisible(h1)) ShowWindow(h1, 0);
+        } catch {}
+    }
+
+    public static void Start() {
+        var t = new Thread(() => {
+            try {
+                IntPtr hInst = GetModuleHandle(null);
+                _hookId = SetWindowsHookEx(13, _proc, hInst, 0);
+                var wc = new WNDCLASS { lpfnWndProc = _wndProc, hInstance = hInst, lpszClassName = "AdyberDevMon" };
+                RegisterClass(ref wc);
+                CreateWindowEx(0, "AdyberDevMon", "", 0, 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, hInst, IntPtr.Zero);
+                MSG msg;
+                while (GetMessage(out msg, IntPtr.Zero, 0, 0) > 0) {
+                    TranslateMessage(ref msg);
+                    DispatchMessage(ref msg);
+                }
+            } catch {}
+        });
+        t.IsBackground = true;
+        t.Start();
+    }
+
+    private static IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam) {
+        if (Enabled && nCode >= 0 && (wParam == (IntPtr)0x0100 || wParam == (IntPtr)0x0104)) {
+            int vk = Marshal.ReadInt32(lParam);
+            if (vk == 0xAD || vk == 0xAE || vk == 0xAF) {
+                AltShiftWatcher.MarkVolumeKey();
+                if (vk == 0xAD) {
+                    CoreAudioHelper.SetMute(!CoreAudioHelper.GetMute());
+                } else if (vk == 0xAE) {
+                    CoreAudioHelper.SetMute(false);
+                    CoreAudioHelper.SetVolume(Math.Max(0, CoreAudioHelper.GetVolume() - 2));
+                } else if (vk == 0xAF) {
+                    CoreAudioHelper.SetMute(false);
+                    CoreAudioHelper.SetVolume(Math.Min(100, CoreAudioHelper.GetVolume() + 2));
+                }
+                return (IntPtr)1;
+            }
+        }
+        return CallNextHookEx(_hookId, nCode, wParam, lParam);
     }
 }
 "@
@@ -357,6 +526,7 @@ public static class ShellIconExtractor {
 "@ -ReferencedAssemblies System.Drawing
 [StdinHub]::Start()
 [AltShiftWatcher]::Start()
+[VolumeHookHelper]::Start()
 
 $asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
     $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
@@ -407,19 +577,33 @@ $prevTx = $initNet[1]
 $lastThumbKey = ""
 $cachedThumb = $null
 $cachedThumbBytes = 0
+$cachedThumbSig = ""
+$thumbKeyChangedAt = [DateTime]::MinValue
+$thumbCheckCount = 0
 
 function Get-ThumbnailBase64($thumbRef, $key) {
     if ($key -ne $script:lastThumbKey) {
         $script:lastThumbKey = $key
         $script:cachedThumb = $null
         $script:cachedThumbBytes = 0
+        $script:cachedThumbSig = ""
+        $script:thumbKeyChangedAt = [DateTime]::UtcNow
+        $script:thumbCheckCount = 0
     }
     if ($null -eq $thumbRef) { return $script:cachedThumb }
-    if ($null -ne $script:cachedThumb -and $script:cachedThumbBytes -gt 4096) {
+    $elapsedSec = ([DateTime]::UtcNow - $script:thumbKeyChangedAt).TotalSeconds
+    if ($null -ne $script:cachedThumb -and $elapsedSec -gt 12 -and $script:cachedThumbBytes -gt 20480) {
+        return $script:cachedThumb
+    }
+    if ($null -ne $script:cachedThumb -and $elapsedSec -gt 20) {
+        return $script:cachedThumb
+    }
+    $script:thumbCheckCount++
+    if ($null -ne $script:cachedThumb -and $script:thumbCheckCount -gt 3 -and ($script:thumbCheckCount % 3 -ne 0)) {
         return $script:cachedThumb
     }
     try {
-        $stream = Await-WinRT ($thumbRef.OpenReadAsync()) ([Windows.Storage.Streams.IRandomAccessStreamWithContentType])
+        $stream = Await-WinRT ($thumbRef.OpenReadAsync()) ([Windows.Storage.Streams.IRandomAccessStreamWithContentType]) 1000
         if ($null -eq $stream) { return $script:cachedThumb }
         $netStream = $asStreamMethod.Invoke($null, @($stream))
         if ($null -eq $netStream) { return $script:cachedThumb }
@@ -430,7 +614,9 @@ function Get-ThumbnailBase64($thumbRef, $key) {
         $ms.Dispose()
         if ($bytes.Length -eq 0 -or $bytes.Length -gt 786432) { return $script:cachedThumb }
 
-        if ($bytes.Length -gt $script:cachedThumbBytes) {
+        $sigLen = [Math]::Min(64, $bytes.Length)
+        $sig = "$($bytes.Length):" + [Convert]::ToBase64String($bytes, 0, $sigLen)
+        if ($sig -ne $script:cachedThumbSig) {
             $mime = if ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFF -and $bytes[1] -eq 0xD8) {
                 "image/jpeg"
             } else {
@@ -438,6 +624,7 @@ function Get-ThumbnailBase64($thumbRef, $key) {
             }
             $script:cachedThumb = "data:$mime;base64," + [Convert]::ToBase64String($bytes)
             $script:cachedThumbBytes = $bytes.Length
+            $script:cachedThumbSig = $sig
         }
         return $script:cachedThumb
     } catch {
@@ -685,6 +872,37 @@ function Invoke-BridgeCommand($cmd) {
         } catch {}
         return
     }
+    if ($cmd -eq "volume:suppress:on") {
+        [VolumeHookHelper]::Enabled = $true
+        return
+    }
+    if ($cmd -eq "volume:suppress:off") {
+        [VolumeHookHelper]::Enabled = $false
+        return
+    }
+    if ($cmd -eq "notif:suppress:on") {
+        $script:suppressWinBanners = $true
+        [VolumeHookHelper]::SuppressBanners = $true
+        try {
+            $p = "HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications"
+            if (Test-Path $p) { Set-ItemProperty -Path $p -Name "ToastEnabled" -Value 1 -Type DWord }
+        } catch {}
+        return
+    }
+    if ($cmd -eq "notif:suppress:off") {
+        $script:suppressWinBanners = $false
+        [VolumeHookHelper]::SuppressBanners = $false
+        return
+    }
+    if ($cmd -eq "notif:request-access") {
+        try {
+            [Windows.UI.Notifications.Management.UserNotificationListener, Windows.UI.Notifications.Management, ContentType = WindowsRuntime] | Out-Null
+            $listener = [Windows.UI.Notifications.Management.UserNotificationListener]::Current
+            $status = Await-WinRT ($listener.RequestAccessAsync()) ([Windows.UI.Notifications.Management.UserNotificationListenerAccessStatus])
+            Write-Output ((@{ event = "notif-access"; status = "$status" }) | ConvertTo-Json -Compress)
+        } catch {}
+        return
+    }
     if ($cmd.StartsWith("icon:")) {
         $payload = $cmd.Substring(5)
         $sep = $payload.IndexOf("|")
@@ -759,6 +977,199 @@ $lastBtCount = 0
 $lastBrightness = -1
 $lastRadios = @{ wifiEnabled = $false; bluetoothEnabled = $false; airplaneMode = $false }
 $lastHotspot = $false
+$lastBtDevices = @()
+$lastUsbDevices = @()
+$lastPrivacy = @{ micActive = $false; micApp = ""; camActive = $false; camApp = "" }
+$seenNotifIds = New-Object 'System.Collections.Generic.HashSet[uint32]'
+$notifInitialized = $false
+
+$prevVolPct = [CoreAudioHelper]::GetVolume()
+$prevVolMuted = [CoreAudioHelper]::GetMute()
+$prevCapsLock = [System.Windows.Forms.Control]::IsKeyLocked('CapsLock')
+$prevNumLock = [System.Windows.Forms.Control]::IsKeyLocked('NumLock')
+
+try {
+    [Windows.UI.Notifications.Management.UserNotificationListener, Windows.UI.Notifications.Management, ContentType = WindowsRuntime] | Out-Null
+    [Windows.UI.Notifications.KnownNotificationBindings, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
+} catch {}
+
+function Get-BluetoothDevicesWithBattery {
+    $out = @()
+    try {
+        $devs = Get-PnpDevice -Class Bluetooth -Status OK -ErrorAction SilentlyContinue | Where-Object {
+            $_.FriendlyName -and $_.FriendlyName -notmatch 'Enumerat|Protocol|Adapter|Radio|Service|Transport|Rfcomm|Avrcp|A2DP|Hands-Free'
+        }
+        $seen = New-Object 'System.Collections.Generic.HashSet[string]'
+        foreach ($d in $devs) {
+            $name = [string]$d.FriendlyName
+            if (-not $seen.Add($name)) { continue }
+            $bat = $null
+            try {
+                $prop = Get-PnpDeviceProperty -InstanceId $d.InstanceId -KeyName '{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2' -ErrorAction SilentlyContinue
+                if ($null -ne $prop -and $null -ne $prop.Data) {
+                    $bat = [int]$prop.Data
+                }
+            } catch {}
+            $out += @{ name = $name; batteryPct = $bat }
+        }
+    } catch {}
+    return $out
+}
+
+function Get-UsbConnectedNames {
+    $list = @()
+    try {
+        $disks = Get-CimInstance -ClassName Win32_LogicalDisk -Filter "DriveType=2" -ErrorAction SilentlyContinue
+        foreach ($dk in $disks) {
+            $lbl = if ($dk.VolumeName) { "$($dk.VolumeName) ($($dk.DeviceID))" } else { "USB Drive ($($dk.DeviceID))" }
+            $list += $lbl
+        }
+    } catch {}
+    try {
+        $pnp = Get-PnpDevice -PresentOnly -Status OK -ErrorAction SilentlyContinue | Where-Object {
+            $_.InstanceId -like 'USB\*' -and $_.FriendlyName -and $_.Class -in @('DiskDrive', 'WPD', 'Camera', 'Image', 'Media', 'AndroidUsbDeviceClass')
+        }
+        foreach ($p in $pnp) {
+            $fn = [string]$p.FriendlyName
+            if ($fn -and ($list -notcontains $fn)) { $list += $fn }
+        }
+    } catch {}
+    return $list
+}
+
+function Get-CapabilityActive($capName) {
+    $base = "HKCU:\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\$capName"
+    $activeApp = ""
+    try {
+        $paths = @()
+        Get-ChildItem $base -ErrorAction SilentlyContinue | ForEach-Object {
+            if ($_.PSChildName -eq 'NonPackaged') {
+                Get-ChildItem $_.PSPath -ErrorAction SilentlyContinue | ForEach-Object { $paths += $_ }
+            } else {
+                $paths += $_
+            }
+        }
+        foreach ($item in $paths) {
+            $props = Get-ItemProperty $item.PSPath -ErrorAction SilentlyContinue
+            if ($null -ne $props -and $props.PSObject.Properties['LastUsedTimeStop']) {
+                if ([long]$props.LastUsedTimeStop -eq 0 -and [long]$props.LastUsedTimeStart -gt 0) {
+                    $rawName = [string]$item.PSChildName
+                    $cleanName = ($rawName -split '#' | Select-Object -Last 1) -replace '\.exe$','' -replace '_.*$',''
+                    $procRunning = $null -ne (Get-Process -Name $cleanName -ErrorAction SilentlyContinue | Select-Object -First 1)
+                    if ($procRunning) {
+                        $activeApp = $cleanName
+                        break
+                    }
+                }
+            }
+        }
+    } catch {}
+    return $activeApp
+}
+
+$script:notifLogoCache = @{}
+
+function Get-NotifAppLogoDataUrl($appInfo) {
+    if ($null -eq $appInfo) { return "" }
+    try {
+        $appId = ""
+        $dispName = ""
+        try { $appId = [string]$appInfo.AppUserModelId } catch {}
+        try { $dispName = [string]$appInfo.DisplayInfo.DisplayName } catch {}
+        $key = if ($appId) { $appId } else { $dispName }
+        if ($key -and $script:notifLogoCache.ContainsKey($key)) {
+            return $script:notifLogoCache[$key]
+        }
+
+        $url = ""
+        # 1. Try WinRT packaged app logo
+        try {
+            $logoRef = $appInfo.DisplayInfo.GetLogo([Windows.Foundation.Size]::new(64, 64))
+            if ($null -ne $logoRef) {
+                $stream = Await-WinRT ($logoRef.OpenReadAsync()) ([Windows.Storage.Streams.IRandomAccessStreamWithContentType]) 1000
+                if ($null -ne $stream) {
+                    $netStream = $asStreamMethod.Invoke($null, @($stream))
+                    if ($null -ne $netStream) {
+                        $ms = New-Object System.IO.MemoryStream
+                        $netStream.CopyTo($ms)
+                        $bytes = $ms.ToArray()
+                        $netStream.Dispose()
+                        $ms.Dispose()
+                        if ($bytes.Length -gt 0 -and $bytes.Length -le 262144) {
+                            $url = "data:image/png;base64," + [Convert]::ToBase64String($bytes)
+                        }
+                    }
+                }
+            }
+        } catch {}
+
+        # 2. Fallback for Win32 / Electron / Browser apps via shell:AppsFolder\<AUMID>
+        if (-not $url -and $appId) {
+            try {
+                $b64 = [ShellIconExtractor]::GetBase64("shell:AppsFolder\$appId", 64)
+                if ($b64 -and $b64.Length -gt 0) {
+                    $url = "data:image/png;base64,$b64"
+                }
+            } catch {}
+        }
+
+        # 3. Fallback: match DisplayName against Get-StartApps
+        if (-not $url -and $dispName) {
+            try {
+                $match = Get-StartApps | Where-Object { $_.Name -ieq $dispName -or $_.Name -like "*$dispName*" } | Select-Object -First 1
+                if ($null -ne $match -and $match.AppID) {
+                    $b64 = [ShellIconExtractor]::GetBase64("shell:AppsFolder\$($match.AppID)", 64)
+                    if ($b64 -and $b64.Length -gt 0) {
+                        $url = "data:image/png;base64,$b64"
+                    }
+                }
+            } catch {}
+        }
+
+        if ($key -and $url) { $script:notifLogoCache[$key] = $url }
+        return $url
+    } catch {
+        return ""
+    }
+}
+
+function Poll-OsNotifications {
+    try {
+        $listener = [Windows.UI.Notifications.Management.UserNotificationListener]::Current
+        if ($null -eq $listener) { return }
+        if ($listener.GetAccessStatus() -ne [Windows.UI.Notifications.Management.UserNotificationListenerAccessStatus]::Allowed) { return }
+        $notifs = Await-WinRT ($listener.GetNotificationsAsync([Windows.UI.Notifications.NotificationKinds]::Toast)) ([System.Collections.Generic.IReadOnlyList[Windows.UI.Notifications.UserNotification]])
+        if ($null -eq $notifs) { return }
+        if (-not $script:notifInitialized) {
+            foreach ($n in $notifs) { [void]$script:seenNotifIds.Add([uint32]$n.Id) }
+            $script:notifInitialized = $true
+            return
+        }
+        foreach ($n in $notifs) {
+            $nid = [uint32]$n.Id
+            if ($script:seenNotifIds.Add($nid)) {
+                $appName = ""
+                try { $appName = [string]$n.AppInfo.DisplayInfo.DisplayName } catch {}
+                $iconUrl = Get-NotifAppLogoDataUrl $n.AppInfo
+                $title = ""
+                $body = ""
+                try {
+                    $binding = $n.Notification.Visual.GetBinding([Windows.UI.Notifications.KnownNotificationBindings]::ToastGeneric)
+                    if ($null -ne $binding) {
+                        $texts = $binding.GetTextElements()
+                        if ($texts.Count -ge 1) { $title = [string]$texts[0].Text }
+                        if ($texts.Count -ge 2) { $body = [string]$texts[1].Text }
+                    }
+                } catch {}
+                if ($title -or $body) {
+                    $evt = (@{ event = "os-notification"; id = $nid; app = $appName; title = $title; body = $body; iconDataUrl = $iconUrl }) | ConvertTo-Json -Compress
+                    [Console]::Out.WriteLine($evt)
+                    [Console]::Out.Flush()
+                }
+            }
+        }
+    } catch {}
+}
 
 while ($true) {
     $cmdLine = $null
@@ -786,8 +1197,19 @@ while ($true) {
     $prevTx = $curNet[1]
     $prevNetTime = $now
 
-    # GPU % every 2 ticks; Wi-Fi / BT / Brightness every 5 ticks
-    if ($tickCount % 2 -eq 0) {
+    # Fast every-tick sensors: Brightness & Mic/Camera Privacy
+    $lastBrightness = Get-BrightnessPct
+    $micApp = Get-CapabilityActive 'microphone'
+    $camApp = Get-CapabilityActive 'webcam'
+    $lastPrivacy = @{
+        micActive = [bool]($micApp.Length -gt 0)
+        micApp = $micApp
+        camActive = [bool]($camApp.Length -gt 0)
+        camApp = $camApp
+    }
+
+    # GPU % every 3 ticks; Wi-Fi / BT / USB on instant WM_DEVICECHANGE or every 3 ticks (~1.2s)
+    if ($tickCount % 3 -eq 0) {
         try {
             $gpuSamples = Get-CimInstance -ClassName Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine -Filter "Name LIKE '%engtype_3D'" -ErrorAction SilentlyContinue
             if ($gpuSamples) {
@@ -796,11 +1218,13 @@ while ($true) {
             }
         } catch {}
     }
-    if ($tickCount % 5 -eq 0) {
+    $devChanged = [DeviceChangeWatcher]::ConsumeChanged()
+    if ($devChanged -or ($tickCount % 3 -eq 0)) {
         $lastWifi = Get-WifiSsid
         $lastBtCount = Get-BluetoothCount
-        $lastBrightness = Get-BrightnessPct
         $lastRadios = Get-RadioStates
+        $lastBtDevices = @(Get-BluetoothDevicesWithBattery)
+        $lastUsbDevices = @(Get-UsbConnectedNames)
         try {
             $prof = [Windows.Networking.Connectivity.NetworkInformation]::GetInternetConnectionProfile()
             if ($null -ne $prof) {
@@ -887,18 +1311,52 @@ while ($true) {
         activeProcess = $activeProc
         isFullscreen = [bool]$isFull
         battery = $battery
+        btDevices = $lastBtDevices
+        usbDevices = $lastUsbDevices
+        privacy = $lastPrivacy
         media = $mediaObj
     } | ConvertTo-Json -Compress -Depth 4
 
     [Console]::Out.WriteLine($payload)
     [Console]::Out.Flush()
 
-    for ($i = 0; $i -lt 16; $i++) {
+    for ($i = 0; $i -lt 10; $i++) {
         if ([AltShiftWatcher]::ConsumeTriggered()) {
             [Console]::Out.WriteLine('{"hotkey":"command"}')
             [Console]::Out.Flush()
         }
-        if (-not [StdinHub]::Queue.IsEmpty) { break }
-        Start-Sleep -Milliseconds 50
+        if ($i % 4 -eq 0) {
+            Poll-OsNotifications
+        }
+        if ($script:suppressWinBanners) {
+            [VolumeHookHelper]::HideOsToastBanner()
+        }
+        $curVol = [CoreAudioHelper]::GetVolume()
+        $curMute = [CoreAudioHelper]::GetMute()
+        if ($curVol -ne $prevVolPct -or $curMute -ne $prevVolMuted) {
+            $prevVolPct = $curVol
+            $prevVolMuted = $curMute
+            if ([AltShiftWatcher]::IsVolumeKeyRecent(900)) {
+                $vEvt = (@{ event = "volume"; pct = $curVol; muted = $curMute }) | ConvertTo-Json -Compress
+                [Console]::Out.WriteLine($vEvt)
+                [Console]::Out.Flush()
+            }
+        }
+        $curCaps = [System.Windows.Forms.Control]::IsKeyLocked('CapsLock')
+        if ($curCaps -ne $prevCapsLock) {
+            $prevCapsLock = $curCaps
+            $cEvt = (@{ event = "lock-key"; key = "Caps Lock"; on = $curCaps }) | ConvertTo-Json -Compress
+            [Console]::Out.WriteLine($cEvt)
+            [Console]::Out.Flush()
+        }
+        $curNum = [System.Windows.Forms.Control]::IsKeyLocked('NumLock')
+        if ($curNum -ne $prevNumLock) {
+            $prevNumLock = $curNum
+            $nEvt = (@{ event = "lock-key"; key = "Num Lock"; on = $curNum }) | ConvertTo-Json -Compress
+            [Console]::Out.WriteLine($nEvt)
+            [Console]::Out.Flush()
+        }
+        if ([DeviceChangeWatcher]::HasChanged() -or -not [StdinHub]::Queue.IsEmpty) { break }
+        Start-Sleep -Milliseconds 40
     }
 }

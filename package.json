@@ -1,13 +1,14 @@
 {
   "name": "adyber-island",
-  "version": "1.0.5",
-  "description": "Adyber Island — Dynamic Island Control Center, Media HUD, Clipboard & Snipping Tool for Windows",
+  "version": "2.0.0",
+  "description": "Dynamic Adyber — Dynamic Island Control Center, Media HUD, Clipboard & Snipping Tool for Windows",
   "main": "dist-electron/main.js",
   "scripts": {
     "dev": "concurrently -k \"vite\" \"tsc -p tsconfig.electron.json && wait-on http://127.0.0.1:5173 && electron . --dev\"",
     "build": "tsc && tsc -p tsconfig.electron.json && vite build",
     "start": "npm run build && electron .",
-    "dist:win": "npm run build && electron-builder --win nsis"
+    "dist:win": "npm run build && electron-builder --win nsis",
+    "dist:msix": "npm run build && electron-builder --win appx"
   },
   "keywords": [],
   "author": "Naitik Grover",
@@ -31,7 +32,7 @@
   },
   "build": {
     "appId": "com.adyber.island",
-    "productName": "Adyber Island",
+    "productName": "Dynamic Adyber",
     "directories": {
       "output": "release"
     },
@@ -59,6 +60,15 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true
+    },
+    "appx": {
+      "applicationId": "AdyberIsland",
+      "identityName": "Adyber.AdyberIsland",
+      "publisher": "CN=327FC6FD-6261-40B4-A886-81226C55E672",
+      "publisherDisplayName": "Adyber",
+      "displayName": "Dynamic Adyber",
+      "backgroundColor": "#0b0b0e",
+      "showNameOnTiles": true
     }
   }
 }

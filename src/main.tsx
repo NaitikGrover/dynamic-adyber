@@ -5,12 +5,18 @@ import App from './App';
 import ImageEditor from './ImageEditor';
 import SettingsPage from './SettingsPage';
 import OnboardingPage from './OnboardingPage';
+import { WidgetWindow } from './WidgetWindow';
 
-const mode = new URLSearchParams(window.location.search).get('mode');
+const params = new URLSearchParams(window.location.search);
+const mode = params.get('mode');
+const view = params.get('view');
+const widgetId = params.get('id') ?? undefined;
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {mode === 'editor' ? (
+    {view === 'widget' ? (
+      <WidgetWindow widgetId={widgetId} />
+    ) : mode === 'editor' ? (
       <ImageEditor />
     ) : mode === 'settings' ? (
       <SettingsPage />

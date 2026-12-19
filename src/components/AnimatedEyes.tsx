@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 
-export type EyeMood = 'normal' | 'happy' | 'angry';
+export type EyeMood = 'normal' | 'happy' | 'sleepy' | 'sad' | 'angry';
 
 interface AnimatedEyesProps {
   mood?: EyeMood;
@@ -82,19 +82,21 @@ export function AnimatedEyes({
     return () => window.cancelAnimationFrame(rafId);
   }, []);
 
-  // Natural periodic blink
+  // Natural periodic blink (and half-closed rest when sleepy)
   useEffect(() => {
     let timeoutId: number;
     let blinkTimeoutId: number;
+    const restScale = mood === 'sleepy' ? 0.36 : 1;
+    targetBlinkRef.current = restScale;
 
     const scheduleBlink = () => {
-      const delay = 2600 + Math.random() * 2400;
+      const delay = mood === 'sleepy' ? 3200 + Math.random() * 2000 : 2600 + Math.random() * 2400;
       timeoutId = window.setTimeout(() => {
         targetBlinkRef.current = 0.08;
         blinkTimeoutId = window.setTimeout(() => {
-          targetBlinkRef.current = 1;
+          targetBlinkRef.current = restScale;
           scheduleBlink();
-        }, 115);
+        }, mood === 'sleepy' ? 190 : 115);
       }, delay);
     };
 
@@ -103,10 +105,40 @@ export function AnimatedEyes({
       window.clearTimeout(timeoutId);
       window.clearTimeout(blinkTimeoutId);
     };
-  }, []);
+  }, [mood]);
 
   const eyeWidth = Math.max(6, Math.round(size * 0.8));
   const eyeHeight = Math.max(12, Math.round(size * 1.4));
+  const isArcMood = mood === 'happy' || mood === 'sad';
+
+  const renderArcEye = (side: 'left' | 'right') => {
+    const tilt = mood === 'sad' ? (side === 'left' ? -15 : 15) : 0;
+    return (
+      <svg
+        width={eyeWidth + 5}
+        height={eyeHeight}
+        viewBox="0 0 12 12"
+        fill="none"
+        aria-hidden="true"
+        style={{
+          display: 'block',
+          overflow: 'visible',
+          transform: tilt ? `rotate(${tilt}deg) translateY(1px)` : undefined,
+        }}
+      >
+        <path
+          d={
+            mood === 'happy'
+              ? 'M 0.8 8.2 Q 6 2.2 11.2 8.2'
+              : 'M 0.8 3.8 Q 6 9.8 11.2 3.8'
+          }
+          stroke="currentColor"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  };
 
   return (
     <div
@@ -117,13 +149,17 @@ export function AnimatedEyes({
       <span
         ref={leftEyeRef}
         className="eye-dot eye-left"
-        style={{ width: `${eyeWidth}px`, height: `${eyeHeight}px` }}
-      />
+        style={{ width: `${isArcMood ? eyeWidth + 5 : eyeWidth}px`, height: `${eyeHeight}px` }}
+      >
+        {isArcMood && renderArcEye('left')}
+      </span>
       <span
         ref={rightEyeRef}
         className="eye-dot eye-right"
-        style={{ width: `${eyeWidth}px`, height: `${eyeHeight}px` }}
-      />
+        style={{ width: `${isArcMood ? eyeWidth + 5 : eyeWidth}px`, height: `${eyeHeight}px` }}
+      >
+        {isArcMood && renderArcEye('right')}
+      </span>
     </div>
   );
 }

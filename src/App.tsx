@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import obsidianBlackTheme from '../themes/obsidian-black.json';
 import midnightGlassTheme from '../themes/midnight-glass.json';
-import { AnimatedEyes, type EyeMood } from './components/AnimatedEyes';
+import { type EyeMood } from './components/AnimatedEyes';
+import { IslandAvatar } from './components/IslandAvatar';
 import { SquigglyMediaBar } from './components/SquigglyMediaBar';
 import { fetchLyrics, type LyricsResult } from './utils/lyrics';
 import CalendarTimerPanel, { formatStopwatchClock, formatTimerClock } from './CalendarTimerPanel';
@@ -11,6 +12,7 @@ import FileShelfPanel, { processDroppedDataTransfer } from './FileShelfPanel';
 import ScreenRecorderPanel from './ScreenRecorderPanel';
 import type {
   ClipboardEntry,
+  IslandPopupPayload,
   IslandSettings,
   IslandTheme,
   RecordRegionPayload,
@@ -152,58 +154,6 @@ function hexToRgba(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-function CharacterAvatar({
-  character,
-  mood,
-  trackCursor = true,
-}: {
-  character: IslandSettings['character'];
-  mood: EyeMood;
-  trackCursor?: boolean;
-}) {
-  if (character === 'none') return null;
-  if (character === 'eyes') {
-    return <AnimatedEyes mood={mood} size={10} trackCursor={trackCursor} />;
-  }
-  if (character === 'legs') {
-    return (
-      <svg width="24" height="12" viewBox="0 0 24 12" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round">
-        <path d="M4 8.5c1.5-3 4.5-3 6 0" />
-        <path d="M14 8.5c1.5-3 4.5-3 6 0" />
-      </svg>
-    );
-  }
-  const iconPx = 15;
-  if (character === 'cat') {
-    return (
-      <svg width={iconPx} height={iconPx} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 5c.67 0 1.35.09 2 .26 1.78-2 5.03-2.84 6.42-2.26 1.4.58-.42 7-.42 7 .57 1.07 1 2.24 1 3.44C21 17.9 16.97 21 12 21s-9-3.1-9-7.56c0-1.25.5-2.4 1-3.44 0 0-1.89-6.42-.5-7 1.39-.58 4.72.23 6.5 2.23A9.04 9.04 0 0 1 12 5Z" />
-        <path d="M8 14v.5M16 14v.5" />
-      </svg>
-    );
-  }
-  if (character === 'robot') {
-    return (
-      <svg width={iconPx} height={iconPx} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <rect x="4" y="8" width="16" height="12" rx="3" />
-        <path d="M12 4v4M9 13h.01M15 13h.01M9 17h6" />
-      </svg>
-    );
-  }
-  if (character === 'ghost') {
-    return (
-      <svg width={iconPx} height={iconPx} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M9 10h.01M15 10h.01M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8Z" />
-      </svg>
-    );
-  }
-  return (
-    <svg width={iconPx} height={iconPx} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="m12 3 1.9 5.8H20l-4.9 3.6 1.9 5.8L12 14.6 7 18.2l1.9-5.8L4 8.8h6.1Z" />
-    </svg>
-  );
-}
-
 function formatCountdown(seconds: number): string {
   const mins = Math.floor(seconds / 60);
   const secs = seconds % 60;
@@ -309,7 +259,11 @@ export default function App() {
     filePath?: string;
   } | null>(null);
   const toolToastTimerRef = useRef<number | null>(null);
+  const [activePopup, setActivePopup] = useState<IslandPopupPayload | null>(null);
+  const popupTimerRef = useRef<number | null>(null);
+  const popupPrefsRef = useRef<IslandSettings['popupPrefs']>(undefined);
   const [eyeMood, setEyeMood] = useState<EyeMood>('normal');
+  const [isIdleSleepy, setIsIdleSleepy] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const [closedWidth, setClosedWidth] = useState<number>(150);
   const closedBarRef = useRef<HTMLDivElement>(null);
@@ -329,7 +283,7 @@ export default function App() {
     bluetoothEnabled: false,
     airplaneMode: false,
     hotspotEnabled: false,
-    battery: { hasBattery: false, pct: 100, charging: true },
+    battery: { hasBattery: false, pct: 0, charging: false },
     weather: null,
     media: null,
   });
@@ -536,8 +490,11 @@ export default function App() {
     openIslandSize: 'default',
     foldedTransparency: 0,
     openTransparency: 0,
+    glassBlur: 28,
+    cornerRadius: 20,
+    ambientMediaGlow: false,
     timeFormat: 'auto',
-    openDelayMs: 150,
+    openDelayMs: 40,
     closeDelayMs: 350,
     hotkeys: {
       toggleIsland: 'Alt+Space',
@@ -550,6 +507,7 @@ export default function App() {
     maxClipboardItems: 50,
   });
   const [isHovered, setIsHovered] = useState(false);
+  const isHoveredRef = useRef(false);
   const openDelayTimerRef = useRef<number | null>(null);
   const closeDelayTimerRef = useRef<number | null>(null);
 
@@ -567,6 +525,18 @@ export default function App() {
         if (prev <= 1) {
           setTimerRunning(false);
           setTimerDone(true);
+          if (popupPrefsRef.current?.enabled !== false && popupPrefsRef.current?.timer !== false) {
+            setActivePopup({
+              id: `timer-${Date.now()}`,
+              kind: 'timer-done',
+              title: 'Timer Finished',
+              subtitle: 'Time is up',
+              accent: 'amber',
+              durationMs: 12000,
+            });
+            if (popupTimerRef.current) window.clearTimeout(popupTimerRef.current);
+            popupTimerRef.current = window.setTimeout(() => setActivePopup(null), 12000);
+          }
           try {
             const ctx = new AudioContext();
             const osc = ctx.createOscillator();
@@ -638,6 +608,9 @@ export default function App() {
     copiedToast,
     screenshotToast,
     toolToast,
+    activePopup,
+    systemState.privacy?.micActive,
+    systemState.privacy?.camActive,
     recordingStatus,
     timerRunning,
     swRunning,
@@ -681,6 +654,36 @@ export default function App() {
       triggerToolToast(payload);
     });
 
+    const unsubPopup = window.islandAPI?.onPopup?.((popup) => {
+      const prefs = popupPrefsRef.current;
+      if (prefs?.enabled === false) return;
+      const k = popup.kind;
+      if (
+        (k === 'bluetooth' || k === 'wifi' || k === 'usb') &&
+        prefs?.connections === false
+      ) {
+        return;
+      }
+      if (
+        (k === 'charger' || k === 'battery-low' || k === 'bt-battery-low') &&
+        prefs?.battery === false
+      ) {
+        return;
+      }
+      if (k === 'notification' && prefs?.notifications === false) return;
+      if (k === 'download' && prefs?.downloads === false) return;
+      if (k === 'volume' && (prefs?.volume === false || Date.now() < holdVolumeUntilRef.current)) return;
+      if (k === 'brightness' && (prefs?.brightness === false || Date.now() < holdBrightUntilRef.current)) return;
+      if (k === 'lock-key' && prefs?.lockKeys === false) return;
+      if (k === 'privacy' && prefs?.privacy === false) return;
+
+      setActivePopup(popup);
+      if (popupTimerRef.current) window.clearTimeout(popupTimerRef.current);
+      popupTimerRef.current = window.setTimeout(() => {
+        setActivePopup(null);
+      }, popup.durationMs ?? 2800);
+    });
+
     const unsubTab = window.islandAPI?.onOpenTab?.((tab) => {
       if (tab === 'toggle') {
         setIsOpen((prev) => !prev);
@@ -703,6 +706,7 @@ export default function App() {
     return () => {
       unsubSettings?.();
       unsubToolToast?.();
+      unsubPopup?.();
       unsubTab?.();
     };
   }, []);
@@ -725,20 +729,26 @@ export default function App() {
   };
 
   const handleMouseEnter = () => {
+    isHoveredRef.current = true;
     setIsHovered(true);
     window.islandAPI?.setIgnoreMouseEvents(false);
     if (closeDelayTimerRef.current) {
       window.clearTimeout(closeDelayTimerRef.current);
       closeDelayTimerRef.current = null;
     }
+    if (activePopup && popupTimerRef.current) {
+      window.clearTimeout(popupTimerRef.current);
+      popupTimerRef.current = null;
+    }
     if (
       settings.triggerMode === 'hover' &&
       !copiedToast &&
       !screenshotToast &&
       !toolToast &&
+      !activePopup &&
       recordingStatus === 'idle'
     ) {
-      const delay = Math.max(0, settings.openDelayMs ?? 150);
+      const delay = Math.max(0, settings.openDelayMs ?? 40);
       if (delay === 0) {
         setIsOpen(true);
       } else {
@@ -749,7 +759,20 @@ export default function App() {
     }
   };
 
+  const isTypingInIsland = () => {
+    if (!document.hasFocus()) return false;
+    const active = document.activeElement as HTMLElement | null;
+    return Boolean(
+      active &&
+        shellRef.current?.contains(active) &&
+        (active.tagName === 'INPUT' ||
+          active.tagName === 'TEXTAREA' ||
+          active.isContentEditable)
+    );
+  };
+
   const handleMouseLeave = () => {
+    isHoveredRef.current = false;
     setIsHovered(false);
     if (draggingClipRef.current) return;
     window.islandAPI?.setIgnoreMouseEvents(true);
@@ -757,6 +780,14 @@ export default function App() {
       window.clearTimeout(openDelayTimerRef.current);
       openDelayTimerRef.current = null;
     }
+    if (activePopup) {
+      if (popupTimerRef.current) window.clearTimeout(popupTimerRef.current);
+      popupTimerRef.current = window.setTimeout(() => {
+        setActivePopup(null);
+      }, 1400);
+      return;
+    }
+    if (isTypingInIsland()) return;
     if (settings.triggerMode === 'hover' && !isPinned) {
       const delay = Math.max(0, settings.closeDelayMs ?? 350);
       if (delay === 0) {
@@ -768,6 +799,32 @@ export default function App() {
       }
     }
   };
+
+  const handleShellBlurCapture = () => {
+    window.setTimeout(() => {
+      if (
+        !isHoveredRef.current &&
+        !isTypingInIsland() &&
+        !draggingClipRef.current &&
+        settings.triggerMode === 'hover' &&
+        !isPinned
+      ) {
+        const delay = Math.max(0, settings.closeDelayMs ?? 350);
+        if (closeDelayTimerRef.current) window.clearTimeout(closeDelayTimerRef.current);
+        closeDelayTimerRef.current = window.setTimeout(() => {
+          setIsOpen(false);
+        }, delay);
+      }
+    }, 60);
+  };
+
+  useEffect(() => {
+    const onWindowBlur = () => {
+      handleShellBlurCapture();
+    };
+    window.addEventListener('blur', onWindowBlur);
+    return () => window.removeEventListener('blur', onWindowBlur);
+  }, [settings.triggerMode, settings.closeDelayMs, isPinned]);
 
   const handleShellClick = () => {
     if (
@@ -964,8 +1021,30 @@ export default function App() {
 
   const hiddenByFullscreen = settings.hideInFullscreen && Boolean(systemState.isFullscreen);
   const shouldTuck = hiddenByFullscreen || hiddenByChosenApps || settings.autoHide;
+  popupPrefsRef.current = settings.popupPrefs;
+
+  useEffect(() => {
+    if (isOpen || isHovered || systemState.media?.isPlaying || activePopup || copiedToast || screenshotToast) {
+      setIsIdleSleepy(false);
+      return;
+    }
+    const id = window.setTimeout(() => setIsIdleSleepy(true), 45000);
+    return () => window.clearTimeout(id);
+  }, [isOpen, isHovered, systemState.media?.isPlaying, activePopup, copiedToast, screenshotToast]);
+
+  const effectiveMood: EyeMood =
+    eyeMood !== 'normal'
+      ? eyeMood
+      : systemState.battery?.hasBattery && !systemState.battery.charging && systemState.battery.pct <= 20
+        ? 'sad'
+        : isIdleSleepy
+          ? 'sleepy'
+          : systemState.media?.isPlaying
+            ? 'happy'
+            : 'normal';
+
   const isTucked =
-    shouldTuck && !isOpen && !isHovered && !copiedToast && !screenshotToast && !toolToast;
+    shouldTuck && !isOpen && !isHovered && !copiedToast && !screenshotToast && !toolToast && !activePopup;
 
   const systemPrefersLight =
     typeof window !== 'undefined' &&
@@ -983,6 +1062,11 @@ export default function App() {
   const baseSurfaceHex = settings.islandColor || (effectiveLightMode ? '#f2f3f7' : '#0b0b0e');
   const accentHex = settings.accentColor || '#ffffff';
   const accentIsLight = isHexLight(accentHex);
+  const openRadiusPx = Math.max(8, Math.min(32, settings.cornerRadius ?? 20));
+  const pillRadiusPx = Math.max(8, Math.min(24, Math.round(openRadiusPx * 0.78)));
+  const glassBlurPx = Math.max(0, Math.min(44, settings.glassBlur ?? 28));
+  const ambientGlowActive =
+    Boolean(settings.ambientMediaGlow) && Boolean(media?.isPlaying && lyricsTint);
   const dynamicShellStyle: React.CSSProperties = {
     ...(isOpen ? {} : { width: `${closedWidth}px` }),
     ['--island-bg' as string]: isGlassUi
@@ -994,6 +1078,12 @@ export default function App() {
       : 'rgba(245, 245, 247, 0.62)',
     ['--island-accent' as string]: accentHex,
     ['--island-accent-fg' as string]: accentIsLight ? '#0b0b0e' : '#ffffff',
+    ['--island-open-radius' as string]: `${openRadiusPx}px`,
+    ['--island-pill-radius' as string]: `${pillRadiusPx}px`,
+    ['--island-blur' as string]: `${isGlassUi ? glassBlurPx : 0}px`,
+    ...(ambientGlowActive && lyricsTint
+      ? { ['--media-ambient-rgb' as string]: `${lyricsTint[0]}, ${lyricsTint[1]}, ${lyricsTint[2]}` }
+      : {}),
   };
 
   const cleanupRecordingResources = () => {
@@ -1192,12 +1282,14 @@ export default function App() {
       });
     };
     reportRect();
-    const t = window.setTimeout(reportRect, 260);
+    const t1 = window.setTimeout(reportRect, 200);
+    const t2 = window.setTimeout(reportRect, 380);
     const el = shellRef.current;
     const obs = el ? new ResizeObserver(reportRect) : null;
     if (el && obs) obs.observe(el);
     return () => {
-      window.clearTimeout(t);
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
       obs?.disconnect();
     };
   }, [isOpen, closedWidth, isTucked, settings.islandShape, settings.islandSize, settings.openIslandSize, settings.characterSize]);
@@ -1257,18 +1349,15 @@ export default function App() {
     <div className="overlay-stage">
       <div
         ref={shellRef}
-        className={`island-shell ${isOpen ? `is-open open-size-${settings.openIslandSize || 'default'}` : copiedToast || screenshotToast || toolToast ? 'is-toast' : ''} shape-${settings.islandShape} ${!isOpen ? `size-${settings.islandSize}` : ''} ${settings.characterSize === 'large' && !isOpen ? 'pill-large' : settings.characterSize === 'small' && !isOpen ? 'pill-small' : ''} ${media?.isPlaying && !isOpen ? `music-${settings.musicBuddy}` : ''} ${isTucked ? 'is-tucked' : ''} ${effectiveLightMode ? 'is-light-surface' : ''} ${isGlassUi ? 'is-glass-ui' : ''} ${isShellDragOver ? 'is-drag-over' : ''}`}
+        className={`island-shell ${isOpen ? `is-open open-size-${settings.openIslandSize || 'default'}` : copiedToast || screenshotToast || toolToast || activePopup ? 'is-toast' : ''} shape-${settings.islandShape} ${!isOpen ? `size-${settings.islandSize}` : ''} ${settings.characterSize === 'large' && !isOpen ? 'pill-large' : settings.characterSize === 'small' && !isOpen ? 'pill-small' : ''} ${media?.isPlaying && !isOpen ? `music-${settings.musicBuddy}` : ''} ${ambientGlowActive ? 'has-ambient-glow' : ''} ${isTucked ? 'is-tucked' : ''} ${effectiveLightMode ? 'is-light-surface' : ''} ${isGlassUi ? 'is-glass-ui' : ''} ${isShellDragOver ? 'is-drag-over' : ''}`}
         style={dynamicShellStyle}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
+        onBlurCapture={handleShellBlurCapture}
         onClick={handleShellClick}
       >
-        <svg className="notch-ear notch-ear-left" viewBox="0 0 10 9" shapeRendering="geometricPrecision" aria-hidden="true">
-          <path d="M 10 0 L 0 0 A 9 9 0 0 1 9 9 L 10 9 Z" />
-        </svg>
-        <svg className="notch-ear notch-ear-right" viewBox="0 0 10 9" shapeRendering="geometricPrecision" aria-hidden="true">
-          <path d="M 0 0 L 10 0 A 9 9 0 0 0 1 9 L 0 9 Z" />
-        </svg>
+        <span className="notch-ear notch-ear-left" aria-hidden="true" />
+        <span className="notch-ear notch-ear-right" aria-hidden="true" />
 
         {!isOpen ? (
           <div ref={closedBarRef} className="island-closed-bar">
@@ -1390,6 +1479,176 @@ export default function App() {
                   <span className="closed-copied-sub">Saved to your clipboard history</span>
                 </div>
               </div>
+            ) : activePopup ? (
+              <div className={`closed-copied-toast hud-popup-toast accent-${activePopup.accent || 'blue'}`} role="status">
+                <span className={`closed-copied-media hud-popup-icon accent-${activePopup.accent || 'blue'} ${activePopup.iconDataUrl ? 'has-app-logo' : ''}`} aria-hidden="true">
+                  {activePopup.iconDataUrl ? (
+                    <img className="hud-popup-app-logo" src={activePopup.iconDataUrl} alt="" />
+                  ) : activePopup.kind === 'volume' ? (
+                    activePopup.muted || (activePopup.valuePct ?? 0) === 0 ? (
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                        <line x1="23" y1="9" x2="17" y2="15" />
+                        <line x1="17" y1="9" x2="23" y2="15" />
+                      </svg>
+                    ) : (
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                        <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                        <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+                      </svg>
+                    )
+                  ) : activePopup.kind === 'brightness' ? (
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                      <circle cx="12" cy="12" r="4" />
+                      <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+                    </svg>
+                  ) : activePopup.kind === 'bluetooth' || activePopup.kind === 'bt-battery-low' ? (
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="m7 7 10 10-5 5V2l5 5L7 17" />
+                    </svg>
+                  ) : activePopup.kind === 'wifi' ? (
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M5 12.55a11 11 0 0 1 14.08 0" />
+                      <path d="M8.53 16.11a6 6 0 0 1 6.95 0" />
+                      <circle cx="12" cy="19.5" r="1" fill="currentColor" />
+                    </svg>
+                  ) : activePopup.kind === 'usb' ? (
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                      <circle cx="10" cy="7" r="2" />
+                      <circle cx="4" cy="20" r="2" />
+                      <path d="M10 9v11" />
+                      <path d="M10 14h5a2 2 0 0 0 2-2V8" />
+                      <path d="M15 6h4v4h-4z" />
+                    </svg>
+                  ) : activePopup.kind === 'charger' || activePopup.kind === 'battery-low' ? (
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                      <rect x="2" y="7" width="18" height="10" rx="2" />
+                      <line x1="22" y1="11" x2="22" y2="13" />
+                      {activePopup.active && <polygon points="12 8 9 13 12 13 10 16 14 11 11 11" fill="currentColor" />}
+                    </svg>
+                  ) : activePopup.kind === 'download' ? (
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                      <polyline points="7 10 12 15 17 10" />
+                      <line x1="12" y1="15" x2="12" y2="3" />
+                    </svg>
+                  ) : activePopup.kind === 'lock-key' ? (
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                      <rect x="3" y="11" width="18" height="11" rx="2" />
+                      <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                    </svg>
+                  ) : activePopup.kind === 'timer-done' ? (
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                      <circle cx="12" cy="13" r="8" />
+                      <path d="M12 9v4l2 2" />
+                      <path d="M5 3 2 6M22 6l-3-3" />
+                    </svg>
+                  ) : activePopup.kind === 'privacy' ? (
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+                      <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                      <line x1="12" y1="19" x2="12" y2="22" />
+                    </svg>
+                  ) : (
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                      <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                    </svg>
+                  )}
+                </span>
+
+                <div className="closed-copied-text">
+                  <div className="closed-copied-title-row">
+                    <span className="closed-copied-title">{activePopup.title}</span>
+                    {typeof activePopup.valuePct === 'number' &&
+                      (activePopup.kind === 'volume' || activePopup.kind === 'brightness') && (
+                        <span className="hud-popup-pct">{activePopup.muted ? '0%' : `${activePopup.valuePct}%`}</span>
+                      )}
+                  </div>
+                  {(activePopup.kind === 'volume' || activePopup.kind === 'brightness') &&
+                  typeof activePopup.valuePct === 'number' ? (
+                    <div className="hud-popup-bar-track">
+                      <div
+                        className={`hud-popup-bar-fill accent-${activePopup.accent || 'blue'}`}
+                        style={{ width: `${activePopup.muted ? 0 : Math.max(0, Math.min(100, activePopup.valuePct))}%` }}
+                      />
+                    </div>
+                  ) : activePopup.subtitle ? (
+                    <span className="closed-copied-sub">{activePopup.subtitle}</span>
+                  ) : null}
+                </div>
+
+                {activePopup.kind === 'download' && activePopup.filePath && (
+                  <div className="closed-shot-actions">
+                    <button
+                      type="button"
+                      className="closed-shot-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void window.islandAPI?.openTarget?.(activePopup.filePath!);
+                        setActivePopup(null);
+                      }}
+                      title="Open downloaded file"
+                    >
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                        <polyline points="15 3 21 3 21 9" />
+                        <line x1="10" y1="14" x2="21" y2="3" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      className="closed-shot-btn primary"
+                      onClick={async (e) => {
+                        e.stopPropagation();
+                        const next = await window.islandAPI?.addShelfFiles?.([activePopup.filePath!]);
+                        if (next) setShelfItems(next);
+                        setActivePopup(null);
+                      }}
+                      title="Add to File Shelf"
+                    >
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M12 5v14M5 12h14" />
+                      </svg>
+                    </button>
+                  </div>
+                )}
+
+                {activePopup.kind === 'timer-done' && (
+                  <div className="closed-shot-actions">
+                    <button
+                      type="button"
+                      className="closed-shot-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setTimerDone(false);
+                        setTimerTotalSec(60);
+                        setTimerRemainingSec(60);
+                        setTimerRunning(true);
+                        setActivePopup(null);
+                      }}
+                      title="Add 1 minute"
+                    >
+                      +1m
+                    </button>
+                    <button
+                      type="button"
+                      className="closed-shot-btn primary"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setTimerDone(false);
+                        setActivePopup(null);
+                      }}
+                      title="Dismiss timer"
+                    >
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+                        <path d="M18 6 6 18M6 6l12 12" />
+                      </svg>
+                    </button>
+                  </div>
+                )}
+              </div>
             ) : recordingStatus !== 'idle' ? (
               <div className="rec-pill-bar" role="status">
                 <span className={`rec-pill-dot ${recordingStatus === 'paused' ? 'paused' : ''}`} />
@@ -1445,11 +1704,12 @@ export default function App() {
                   return ordered.map((item) => {
                     if (item.id === 'avatar') {
                       return (
-                        <CharacterAvatar
+                        <IslandAvatar
                           key="avatar"
                           character={settings.character}
-                          mood={eyeMood}
+                          mood={effectiveMood}
                           trackCursor={settings.eyesFollowCursor !== false}
+                          customAvatar={settings.customAvatar}
                         />
                       );
                     }
@@ -1506,12 +1766,22 @@ export default function App() {
                 })()}
               </>
             )}
-            {!copiedToast && !screenshotToast && settings.character === 'legs' && (
+            {!copiedToast && !screenshotToast && !activePopup && settings.character === 'legs' && (
               <svg className="island-legs-dangler" width="38" height="18" viewBox="0 0 38 18" fill="none" aria-hidden="true">
                 <path className="leg-left" d="M11 0 L9 9 L12 14" stroke="#0b0b0e" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
                 <rect className="shoe-left" x="9" y="12.5" width="7" height="4.2" rx="2.1" fill="#84cc16" transform="rotate(-12 12 14)" />
                 <path className="leg-right" d="M27 0 L29 9 L26 14" stroke="#0b0b0e" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
                 <rect className="shoe-right" x="22" y="12.5" width="7" height="4.2" rx="2.1" fill="#84cc16" transform="rotate(12 25 14)" />
+              </svg>
+            )}
+            {!copiedToast && !screenshotToast && !activePopup && settings.character === 'tail' && (
+              <svg className="island-tail-dangler" width="24" height="20" viewBox="0 0 24 20" fill="none" aria-hidden="true">
+                <path
+                  d="M4 2 C 10 14, 20 16, 21 9 C 22 4, 17 4, 17 8"
+                  stroke="currentColor"
+                  strokeWidth="3.2"
+                  strokeLinecap="round"
+                />
               </svg>
             )}
           </div>
@@ -1557,6 +1827,7 @@ export default function App() {
             </div>
 
             <div className="island-tab-panel">
+              <div key={activeTab} className="island-tab-stage">
               {activeTab === 'home' && (
                 <div className="home-control-center">
                   <div className="home-left-col">
@@ -2300,7 +2571,7 @@ export default function App() {
                           }
                         }}
                       >
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
                           <path d="M4 10v4M9 6v12M14 8v8M19 10v4" />
                         </svg>
                         <span>Sync</span>
@@ -2719,6 +2990,7 @@ export default function App() {
                   </div>
                 </div>
               )}
+              </div>
             </div>
 
             {settings.triggerMode === 'click' && (
